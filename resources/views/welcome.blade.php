@@ -254,17 +254,6 @@
                 },
                 {
                     num: "08",
-                    title: "Layanan Disabilitas",
-                    desc: "Ruang privasi nyaman dan edukatif bagi pemustaka berkebutuhan khusus.",
-                    steps: [
-                        { 
-                            text: "Layanan disabilitas dilengkapi quiet room (ruang tenang) privat, perangkat akses literasi digital, serta panduan Abjad Isyarat SIBI.", 
-                            img: "{{ asset('templating/img/disabilitas.jpeg') }}" 
-                        }
-                    ]
-                },
-                {
-                    num: "09",
                     title: "Kuesioner Layanan",
                     desc: "Masukan Anda sangat berharga untuk peningkatan kualitas layanan perpustakaan.",
                     steps: [

@@ -37,7 +37,7 @@ class DatabaseSeeder extends Seeder
                 'nim' => '4342301035',
                 'email' => 'farrelariq3@gmail.com',
                 'kode_kartu' => '058945125E9200',
-                'expired_at' => Carbon::now()->addYears(2),
+                'expired_at' => Carbon::now()->addYears(1),
                 'password' => Hash::make('password123'),
             ]
         );
@@ -50,7 +50,7 @@ class DatabaseSeeder extends Seeder
                 'role' => 'mahasiswa',
                 'nim' => '3312001001',
                 'kode_kartu' => '3312001001',
-                'expired_at' => Carbon::now()->addYear(),
+                'expired_at' => Carbon::now()->addYears(1),
                 'password' => Hash::make('password123'),
             ]
         );
@@ -76,7 +76,20 @@ class DatabaseSeeder extends Seeder
                 'role' => 'mahasiswa',
                 'email' => 'ktp.0452490a926c80@polibatam.ac.id',
                 'kode_kartu' => '0452490A926C80',
-                'expired_at' => Carbon::now()->addYears(3),
+                'expired_at' => Carbon::now()->addYears(1),
+                'password' => Hash::make('password123'),
+            ]
+        );
+
+        // Anggota 5: Pengunjung KTP (Aktif - Hijau - Bisa Masuk)
+        User::updateOrCreate(
+            ['kode_kartu' => '0452490A926C80'],
+            [
+                'name' => 'Pengunjung KTP',
+                'role' => 'mahasiswa',
+                'email' => 'ktp.0452490a926c80@polibatam.ac.id',
+                'kode_kartu' => '0452490A926C80',
+                'expired_at' => Carbon::now()->addYears(1),
                 'password' => Hash::make('password123'),
             ]
         );
@@ -163,14 +176,6 @@ class DatabaseSeeder extends Seeder
             ],
             [
                 'num' => '08',
-                'title' => 'Layanan Disabilitas',
-                'desc' => 'Ruang privasi nyaman dan edukatif bagi pemustaka berkebutuhan khusus.',
-                'steps' => [
-                    ['step_order' => 1, 'image_path' => 'templating/img/disabilitas.jpeg', 'text' => 'Layanan disabilitas dilengkapi quiet room (ruang tenang) privat, perangkat akses literasi digital, serta panduan Abjad Isyarat SIBI.'],
-                ]
-            ],
-            [
-                'num' => '09',
                 'title' => 'Kuesioner Layanan',
                 'desc' => 'Masukan Anda sangat berharga untuk peningkatan kualitas layanan perpustakaan.',
                 'steps' => [
