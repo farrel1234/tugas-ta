@@ -161,7 +161,9 @@ class KioskController extends Controller
 
         $totalUniqueVisitors = $uniqueUserIds->count();
 
-        $visitors = User::whereIn('id', $uniqueUserIds)->get();
+        $visitors = $uniqueUserIds->isEmpty()
+            ? collect()
+            : User::whereIn('id', $uniqueUserIds)->get();
 
         // 1. Rasio Gender Hari Ini (Pengunjung Unik)
         $maleCount = $visitors->where('gender', 'L')->count();
