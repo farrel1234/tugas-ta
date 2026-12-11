@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Schema;
 
 class KioskSetting extends Model
 {
@@ -14,6 +13,8 @@ class KioskSetting extends Model
     public const DEFAULT_EMERGENCY_MESSAGE = 'Perhatian: Layanan perpustakaan sedang ditangguhkan sementara. Harap mengikuti arahan petugas.';
 
     public const CACHE_KEY = 'kiosk_settings.current.v1';
+
+    protected static ?self $requestMemo = null;
 
     protected $fillable = [
         'ticker_messages',
@@ -65,7 +66,26 @@ class KioskSetting extends Model
 
     public static function current(): self
     {
-        if (!Schema::hasTable('kiosk_settings')) {
+        if (static::$requestMemo !== null) {
+            return static::$requestMemo;
+        }
+
+        try {
+            $attributes = Cache::remember(self::CACHE_KEY, 60, function () {
+                $setting = self::query()->first();
+                if (!$setting) {
+                    $setting = self::create([
+                        'ticker_messages' => self::defaultTickerMessages(),
+                        'max_tank_capacity' => 400,
+                        'cooldown_seconds' => 30,
+                        'gate_mode' => self::GATE_MODE_NORMAL,
+                        'emergency_active' => false,
+                    ]);
+                }
+
+                return $setting->getAttributes();
+            });
+        } catch (\Throwable $e) {
             return new self([
                 'ticker_messages' => self::defaultTickerMessages(),
                 'max_tank_capacity' => 400,
@@ -77,36 +97,24 @@ class KioskSetting extends Model
             ]);
         }
 
-        $attributes = Cache::remember(self::CACHE_KEY, 60, function () {
-            $setting = self::query()->first();
-            if (!$setting) {
-                $setting = self::create([
-                    'ticker_messages' => self::defaultTickerMessages(),
-                    'max_tank_capacity' => 400,
-                    'cooldown_seconds' => 30,
-                    'gate_mode' => self::GATE_MODE_NORMAL,
-                    'emergency_active' => false,
-                ]);
-            }
-
-            return $setting->getAttributes();
-        });
-
         if (!is_array($attributes)) {
             Cache::forget(self::CACHE_KEY);
             $setting = self::query()->first();
-            return $setting ?? new self();
+            static::$requestMemo = $setting ?? new self();
+            return static::$requestMemo;
         }
 
         $model = new self();
         $model->setRawAttributes($attributes, true);
         $model->exists = true;
+        static::$requestMemo = $model;
 
         return $model;
     }
 
     public static function clearCache(): void
     {
+        static::$requestMemo = null;
         Cache::forget(self::CACHE_KEY);
     }
 

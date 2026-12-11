@@ -1390,13 +1390,16 @@
     }
 
     // Polling live telemetry: berjalan di latar belakang setiap 3 detik
+    let isDashLiveTrafficInFlight = false;
+
     function fetchLiveTraffic() {
-        // Jika sedang dalam mode histori tanggal lain, jangan menimpa data histori di terminal dan tangki
-        if (selectedHistoryDate && selectedHistoryDate !== todayStr) {
-            return;
+        // Jika sedang dalam mode histori tanggal lain atau tab tersembunyi/masih in-flight, lewati
+        if ((selectedHistoryDate && selectedHistoryDate !== todayStr) || document.hidden || isDashLiveTrafficInFlight) {
+            return Promise.resolve();
         }
 
-        fetch('/api/live-traffic', {
+        isDashLiveTrafficInFlight = true;
+        return fetch('/api/live-traffic', {
             headers: { 'Accept': 'application/json' }
         })
         .then(res => {
@@ -1417,6 +1420,9 @@
         })
         .catch(err => {
             console.warn('Gagal sinkronisasi live traffic:', err);
+        })
+        .finally(() => {
+            isDashLiveTrafficInFlight = false;
         });
     }
 
@@ -1892,8 +1898,16 @@
         terminalBodyContainer.scrollTop = terminalBodyContainer.scrollHeight;
     }
 
-    // Mulai Fetch Pertama Kali dan Pasang Polling Setiap 3 Detik
+    // Polling adaptif non-tumpang-tindih setiap 5 detik saat tab aktif
+    function scheduleDashboardTrafficPoll(delayMs = 5000) {
+        if (liveTrafficPollingTimer) clearTimeout(liveTrafficPollingTimer);
+        liveTrafficPollingTimer = setTimeout(async () => {
+            await fetchLiveTraffic();
+            scheduleDashboardTrafficPoll(5000);
+        }, delayMs);
+    }
+
     fetchLiveTraffic();
-    liveTrafficPollingTimer = setInterval(fetchLiveTraffic, 3000);
+    scheduleDashboardTrafficPoll(5000);
 </script>
 @endsection

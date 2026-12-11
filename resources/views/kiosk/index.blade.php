@@ -772,8 +772,6 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <script src="{{ asset('js/gate-offline-resilience.js') }}"></script>
 <script>
     function updateClock() {
@@ -936,7 +934,6 @@
         const popupCountdown = document.getElementById('popupCountdown');
         const popupIconContainer = document.getElementById('popupIconContainer');
         const popupGlow = document.getElementById('popupGlow');
-
         const iconGreen = document.getElementById('popupIconGreen');
         const iconOrange = document.getElementById('popupIconOrange');
         const iconGray = document.getElementById('popupIconGray');
@@ -1345,9 +1342,15 @@
         if (statBelumDaftarPct) statBelumDaftarPct.innerText = pctRed + '%';
     }
 
+    let isKioskTrafficInFlight = false;
+    let kioskTrafficTimer = null;
+
     function fetchKioskLiveTraffic() {
-        if (!navigator.onLine) return;
-        fetch('/api/live-traffic', {
+        if (!navigator.onLine || document.hidden || isKioskTrafficInFlight) {
+            return Promise.resolve();
+        }
+        isKioskTrafficInFlight = true;
+        return fetch('/api/live-traffic', {
             cache: 'no-store',
             headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
         })
@@ -1368,6 +1371,9 @@
         })
         .catch(err => {
             console.warn('Gagal sinkronisasi live traffic kiosk:', err);
+        })
+        .finally(() => {
+            isKioskTrafficInFlight = false;
         });
     }
 
@@ -1482,11 +1488,21 @@
     let kioskCarouselTimer = null;
     const KIOSK_CAROUSEL_INTERVAL = 180000; // 3 Menit (180.000 ms)
 
+    let isKioskDemoInFlight = false;
+    let kioskDemoTimer = null;
+
     function fetchKioskDemographics() {
-        fetch('/api/demographics', { headers: { 'Accept': 'application/json' } })
-        .then(res => res.ok ? res.json() : Promise.reject(res))
-        .then(data => updateDemographicsUI(data))
-        .catch(err => console.warn('Gagal fetch demografi:', err));
+        if (!navigator.onLine || document.hidden || isKioskDemoInFlight) {
+            return Promise.resolve();
+        }
+        isKioskDemoInFlight = true;
+        return fetch('/api/demographics', { headers: { 'Accept': 'application/json' } })
+            .then(res => res.ok ? res.json() : Promise.reject(res))
+            .then(data => updateDemographicsUI(data))
+            .catch(err => console.warn('Gagal fetch demografi:', err))
+            .finally(() => {
+                isKioskDemoInFlight = false;
+            });
     }
 
     function updateDemographicsUI(data) {
@@ -1748,16 +1764,33 @@
         });
     }
 
-    // Polling tunggal tanpa duplikasi / memory leak
-    fetchKioskLiveTraffic();
-    fetchKioskDemographics();
+    // Polling adaptif non-tumpang-tindih (data awal sudah dirender oleh server)
     sendKioskHeartbeat();
 
-    const kioskTrafficTimer = setInterval(fetchKioskLiveTraffic, 3000);
-    const kioskDemoTimer = setInterval(fetchKioskDemographics, 10000);
-    const kioskHeartbeatTimer = setInterval(sendKioskHeartbeat, 20000);
+    function scheduleKioskTrafficPoll(delayMs = 5000) {
+        if (kioskTrafficTimer) clearTimeout(kioskTrafficTimer);
+        kioskTrafficTimer = setTimeout(async () => {
+            await fetchKioskLiveTraffic();
+            scheduleKioskTrafficPoll(5000);
+        }, delayMs);
+    }
+
+    function scheduleKioskDemoPoll(delayMs = 15000) {
+        if (kioskDemoTimer) clearTimeout(kioskDemoTimer);
+        kioskDemoTimer = setTimeout(async () => {
+            await fetchKioskDemographics();
+            scheduleKioskDemoPoll(15000);
+        }, delayMs);
+    }
+
+    scheduleKioskTrafficPoll(5000);
+    scheduleKioskDemoPoll(15000);
+
+    const kioskHeartbeatTimer = setInterval(() => {
+        if (!document.hidden) sendKioskHeartbeat();
+    }, 20000);
     const kioskAutoSyncTimer = setInterval(() => {
-        if (window.GateOfflineResilience && navigator.onLine) {
+        if (window.GateOfflineResilience && navigator.onLine && !document.hidden) {
             window.GateOfflineResilience.syncOfflineQueue();
         }
     }, 15000);
@@ -1766,6 +1799,13 @@
             window.GateOfflineResilience.syncSnapshot();
         }
     }, 300000);
+
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            fetchKioskLiveTraffic();
+            sendKioskHeartbeat();
+        }
+    });
 
     let kioskRemoteChannel = null;
     if (typeof BroadcastChannel !== 'undefined') {
@@ -1782,8 +1822,8 @@
     }
 
     window.addEventListener('beforeunload', () => {
-        clearInterval(kioskTrafficTimer);
-        clearInterval(kioskDemoTimer);
+        if (kioskTrafficTimer) clearTimeout(kioskTrafficTimer);
+        if (kioskDemoTimer) clearTimeout(kioskDemoTimer);
         clearInterval(kioskHeartbeatTimer);
         clearInterval(kioskAutoSyncTimer);
         clearInterval(kioskSnapshotTimer);

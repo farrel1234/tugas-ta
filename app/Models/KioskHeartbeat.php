@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Schema;
 
 class KioskHeartbeat extends Model
 {
@@ -30,7 +29,9 @@ class KioskHeartbeat extends Model
 
     public static function getStatusSummary(string $kioskKey = self::MAIN_KIOSK_KEY): array
     {
-        if (!Schema::hasTable('kiosk_heartbeats')) {
+        try {
+            $hb = self::where('kiosk_key', $kioskKey)->first();
+        } catch (\Throwable $e) {
             return [
                 'is_online' => false,
                 'status_label' => 'Offline',
@@ -42,7 +43,6 @@ class KioskHeartbeat extends Model
             ];
         }
 
-        $hb = self::where('kiosk_key', $kioskKey)->first();
         if (!$hb || !$hb->last_heartbeat_at) {
             return [
                 'is_online' => false,

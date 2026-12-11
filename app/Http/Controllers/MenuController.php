@@ -44,9 +44,15 @@ class MenuController extends Controller
         $trashedMenus = Menu::onlyTrashed()->with('steps')->orderByNaturalNum()->get();
         $totalMenus = $menus->count();
         $totalSteps = Step::whereHas('menu')->count();
-        $recentLogs = VisitorLog::with('user')->latest()->take(100)->get();
+        $recentLogs = VisitorLog::select(['id', 'user_id', 'scanned_code', 'prodi', 'status', 'created_at'])
+            ->with('user:id,name')
+            ->latest()
+            ->take(50)
+            ->get();
         // Hanya hitung kunjungan valid (kecualikan Ditolak Cooldown & Gerbang Terkunci)
-        $totalVisitorsToday = VisitorLog::whereDate('created_at', $today)->validVisits()->count();
+        $totalVisitorsToday = VisitorLog::whereBetween('created_at', [$today->copy()->startOfDay(), $today->copy()->endOfDay()])
+            ->validVisits()
+            ->count();
         $securityStatsToday = $securityStatsService->getDailySecurityStats($today);
         $kioskHeartbeat = KioskHeartbeat::getStatusSummary();
         $kioskSetting = KioskSetting::current();

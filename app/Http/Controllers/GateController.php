@@ -225,17 +225,22 @@ class GateController extends Controller
         $setting = KioskSetting::current();
         $maxTankCapacity = max(1, (int) ($setting->max_tank_capacity ?? 400));
 
-        $bisaMasuk = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', VisitorLog::STATUS_VALID)
-            ->count();
+        $dayStart = $selectedDate->copy()->startOfDay();
+        $dayEnd = $selectedDate->copy()->endOfDay();
 
-        $belumPerpanjang = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', VisitorLog::STATUS_EXPIRED)
-            ->count();
+        // 1 query tunggal untuk seluruh agregasi status hari tersebut
+        $statusCounts = VisitorLog::whereBetween('created_at', [$dayStart, $dayEnd])
+            ->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
 
-        $belumDaftar = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', VisitorLog::STATUS_UNREGISTERED)
-            ->count();
+        $bisaMasuk = (int) ($statusCounts[VisitorLog::STATUS_VALID] ?? 0);
+        $belumPerpanjang = (int) ($statusCounts[VisitorLog::STATUS_EXPIRED] ?? 0);
+        $belumDaftar = (int) ($statusCounts[VisitorLog::STATUS_UNREGISTERED] ?? 0);
+        $suspendedToday = (int) ($statusCounts[VisitorLog::STATUS_SUSPENDED] ?? 0);
+        $cooldownCount = (int) ($statusCounts[VisitorLog::STATUS_COOLDOWN] ?? 0)
+            + (int) ($statusCounts[VisitorLog::STATUS_COOLDOWN_ALIAS] ?? 0);
+        $totalAttemptsAll = (int) $statusCounts->sum();
 
         $total = $bisaMasuk + $belumPerpanjang + $belumDaftar;
 
@@ -249,7 +254,8 @@ class GateController extends Controller
 
         // Log terminal console (menampilkan semua kejadian termasuk status keamanan gerbang)
         $recentLogs = VisitorLog::with('user:id,name,nim,prodi')
-            ->whereDate('created_at', $selectedDate)
+            ->select(['id', 'user_id', 'scanned_code', 'prodi', 'status', 'created_at'])
+            ->whereBetween('created_at', [$dayStart, $dayEnd])
             ->latest('created_at')
             ->take(30)
             ->get()
@@ -299,7 +305,7 @@ class GateController extends Controller
 
         // Top 5 Prodi pengunjung sah hari ini untuk rotasi Kiosk
         $topProdi = VisitorLog::select('prodi', DB::raw('count(*) as total'))
-            ->whereDate('created_at', $selectedDate)
+            ->whereBetween('created_at', [$dayStart, $dayEnd])
             ->where('status', VisitorLog::STATUS_VALID)
             ->whereNotNull('prodi')
             ->groupBy('prodi')
@@ -313,8 +319,7 @@ class GateController extends Controller
             ->values()
             ->all();
 
-        $securityStats = $securityStatsService->getDailySecurityStats($selectedDate);
-        $suspendedToday = VisitorLog::whereDate('created_at', $selectedDate)->suspendedRejections()->count();
+        $securityStats = $securityStatsService->getDailySecurityStats($selectedDate, $totalAttemptsAll, $cooldownCount);
 
         return response()->json([
             'total' => $total,

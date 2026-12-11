@@ -55,11 +55,19 @@ class KioskController extends Controller
         $setting = KioskSetting::current();
         $maxTankCapacity = max(1, (int) ($setting->max_tank_capacity ?? 400));
 
-        // Data awal Traffic Tank Silinder hari ini (kecualikan Ditolak Cooldown & Gerbang Terkunci)
+        // Data awal Traffic Tank Silinder hari ini (1 query teragregasi, kecualikan Cooldown & Terkunci)
         $today = Carbon::today('Asia/Jakarta');
-        $bisaMasuk = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_VALID)->count();
-        $belumPerpanjang = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_EXPIRED)->count();
-        $belumDaftar = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_UNREGISTERED)->count();
+        $dayStart = $today->copy()->startOfDay();
+        $dayEnd = $today->copy()->endOfDay();
+
+        $statusCounts = VisitorLog::whereBetween('created_at', [$dayStart, $dayEnd])
+            ->select('status', DB::raw('count(*) as total'))
+            ->groupBy('status')
+            ->pluck('total', 'status');
+
+        $bisaMasuk = (int) ($statusCounts[VisitorLog::STATUS_VALID] ?? 0);
+        $belumPerpanjang = (int) ($statusCounts[VisitorLog::STATUS_EXPIRED] ?? 0);
+        $belumDaftar = (int) ($statusCounts[VisitorLog::STATUS_UNREGISTERED] ?? 0);
         $totalVisitors = $bisaMasuk + $belumPerpanjang + $belumDaftar;
         $capacityPct = $totalVisitors > 0 ? round(($totalVisitors / $maxTankCapacity) * 100, 1) : 0;
 
@@ -88,7 +96,7 @@ class KioskController extends Controller
 
         // Top Prodi hari ini (hanya tap valid Bisa Masuk)
         $topProdi = VisitorLog::select('prodi', DB::raw('count(*) as total'))
-            ->whereDate('created_at', $today)
+            ->whereBetween('created_at', [$dayStart, $dayEnd])
             ->where('status', VisitorLog::STATUS_VALID)
             ->whereNotNull('prodi')
             ->groupBy('prodi')
@@ -153,7 +161,7 @@ class KioskController extends Controller
     {
         $today = Carbon::today('Asia/Jakarta');
 
-        $uniqueUserIds = VisitorLog::whereDate('created_at', $today)
+        $uniqueUserIds = VisitorLog::whereBetween('created_at', [$today->copy()->startOfDay(), $today->copy()->endOfDay()])
             ->where('status', VisitorLog::STATUS_VALID)
             ->whereNotNull('user_id')
             ->distinct()
@@ -163,7 +171,9 @@ class KioskController extends Controller
 
         $visitors = $uniqueUserIds->isEmpty()
             ? collect()
-            : User::whereIn('id', $uniqueUserIds)->get();
+            : User::select(['id', 'nim', 'prodi', 'gender', 'tanggal_lahir', 'kecamatan_domisili'])
+                ->whereIn('id', $uniqueUserIds)
+                ->get();
 
         // 1. Rasio Gender Hari Ini (Pengunjung Unik)
         $maleCount = $visitors->where('gender', 'L')->count();

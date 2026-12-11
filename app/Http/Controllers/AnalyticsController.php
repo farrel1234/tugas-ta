@@ -17,7 +17,8 @@ class AnalyticsController extends Controller
         $selectedProdi = $request->input('prodi', 'all');
 
         // Hanya hitung kunjungan valid ('Bisa Masuk'), kecualikan Ditolak (Cooldown) dan Gerbang Terkunci
-        $validBaseQuery = VisitorLog::with('user')
+        $validBaseQuery = VisitorLog::select(['id', 'user_id', 'scanned_code', 'prodi', 'status', 'created_at'])
+            ->with('user:id,name,nim,prodi,gender,tanggal_lahir,kecamatan_domisili')
             ->validVisits()
             ->whereMonth('created_at', $selectedMonth)
             ->whereYear('created_at', $selectedYear);

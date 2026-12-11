@@ -58,12 +58,27 @@ class GateSecurityStatsService
     /**
      * Mengambil statistik keamanan & cooldown untuk 1 tanggal spesifik (Live Traffic / Dashboard).
      */
-    public function getDailySecurityStats(Carbon $date): array
+    public function getDailySecurityStats(Carbon $date, ?int $knownTotalAttempts = null, ?int $knownCooldownCount = null): array
     {
-        $baseQuery = VisitorLog::query()->whereDate('created_at', $date);
+        $dayStart = $date->copy()->startOfDay();
+        $dayEnd = $date->copy()->endOfDay();
 
-        $totalAttempts = (clone $baseQuery)->count();
-        $cooldownLogs = (clone $baseQuery)
+        $totalAttempts = $knownTotalAttempts ?? VisitorLog::query()
+            ->whereBetween('created_at', [$dayStart, $dayEnd])
+            ->count();
+
+        if ($knownCooldownCount === 0) {
+            return [
+                'total_cooldown' => 0,
+                'total_attempts' => $totalAttempts,
+                'anomaly_ratio' => 0.0,
+                'top_triggers' => [],
+            ];
+        }
+
+        $cooldownLogs = VisitorLog::query()
+            ->select(['id', 'user_id', 'scanned_code', 'prodi', 'status', 'created_at'])
+            ->whereBetween('created_at', [$dayStart, $dayEnd])
             ->cooldownRejections()
             ->with('user:id,name,nim,prodi')
             ->latest('created_at')
