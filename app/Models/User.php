@@ -8,6 +8,7 @@ use App\Services\NimProdiMapper;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -89,5 +90,17 @@ class User extends Authenticatable
     public function evaluateExpiryReminder($referenceDate = null): array
     {
         return MembershipExpiryService::evaluate($this->expired_at, $referenceDate);
+    }
+
+    /**
+     * Scope filter keanggotaan ditunda (aman lintas SQLite, MySQL, dan PostgreSQL).
+     */
+    public function scopeWhereSuspended(Builder $query, bool $suspended = true): Builder
+    {
+        if ($query->getConnection()->getDriverName() === 'pgsql') {
+            return $query->whereRaw($suspended ? '"is_suspended" IS TRUE' : '"is_suspended" IS NOT TRUE');
+        }
+
+        return $query->where('is_suspended', $suspended);
     }
 }

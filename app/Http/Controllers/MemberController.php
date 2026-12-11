@@ -40,32 +40,32 @@ class MemberController extends Controller
         }
 
         if ($filter === 'suspended') {
-            $query->where('is_suspended', true);
+            $query->whereSuspended(true);
         } elseif ($filter === 'expiring_soon') {
-            $query->where('is_suspended', false)
+            $query->whereSuspended(false)
                 ->whereNotNull('expired_at')
                 ->where('expired_at', '>', $todayEnd)
                 ->where('expired_at', '<=', $thirtyDaysEnd);
         } elseif ($filter === 'expired') {
-            $query->where('is_suspended', false)
+            $query->whereSuspended(false)
                 ->whereNotNull('expired_at')
                 ->where('expired_at', '<=', $todayEnd);
         }
 
         $totalMembers = User::where('role', '!=', 'admin')->count();
-        $suspendedMembers = User::where('role', '!=', 'admin')->where('is_suspended', true)->count();
+        $suspendedMembers = User::where('role', '!=', 'admin')->whereSuspended(true)->count();
         $activeMembers = User::where('role', '!=', 'admin')
-            ->where('is_suspended', false)
+            ->whereSuspended(false)
             ->where(function ($q) use ($todayEnd) {
                 $q->whereNull('expired_at')->orWhere('expired_at', '>', $todayEnd);
             })->count();
         $expiredMembers = User::where('role', '!=', 'admin')
-            ->where('is_suspended', false)
+            ->whereSuspended(false)
             ->whereNotNull('expired_at')
             ->where('expired_at', '<=', $todayEnd)
             ->count();
         $expiringSoonMembers = User::where('role', '!=', 'admin')
-            ->where('is_suspended', false)
+            ->whereSuspended(false)
             ->whereNotNull('expired_at')
             ->where('expired_at', '>', $todayEnd)
             ->where('expired_at', '<=', $thirtyDaysEnd)
