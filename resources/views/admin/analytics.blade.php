@@ -229,6 +229,10 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                             Data Anggota
                         </a>
+                        <a href="{{ route('admin.settings.index') }}" class="flex items-center gap-3 font-medium px-4 py-2.5 rounded-xl text-sm transition {{ request()->routeIs('admin.settings.*') ? 'bg-gradient-to-r from-cyan-500/20 to-blue-600/20 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-blue-200/70 hover:text-white hover:bg-blue-900/40' }}">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Pengaturan & Remote Kiosk
+                        </a>
                     </nav>
                 </div>
             </div>
@@ -244,12 +248,21 @@
         <!-- Main Workspace -->
         <main id="analytics-main-workspace" class="flex-1 p-4 sm:p-8 overflow-y-auto space-y-6">
     <!-- Header Filter -->
-    <div class="flex flex-col sm:flex-row sm:items-center justify-between bg-blue-950/40 p-5 rounded-2xl border border-blue-500/20 backdrop-blur-md shadow-xl gap-4">
+    <div class="flex flex-col xl:flex-row xl:items-center justify-between bg-blue-950/40 p-5 rounded-2xl border border-blue-500/20 backdrop-blur-md shadow-xl gap-4">
         <div>
             <h1 class="text-2xl font-bold text-white tracking-tight">Analitik Pengunjung</h1>
-            <p class="text-sm text-blue-200/70 mt-1">Data statistik riwayat kunjungan perpustakaan berdasarkan bulan.</p>
+            <p class="text-sm text-blue-200/70 mt-1">Data statistik kunjungan valid (mengecualikan penolakan cooldown) &amp; keamanan gerbang.</p>
         </div>
-        <form method="GET" action="{{ route('admin.analytics') }}" class="flex items-end gap-3">
+        <form method="GET" action="{{ route('admin.analytics') }}" class="flex flex-wrap items-end gap-3">
+            <div>
+                <label class="block text-xs font-semibold text-blue-300 uppercase tracking-widest mb-1">Program Studi</label>
+                <select name="prodi" class="bg-blue-900/50 border border-blue-500/30 text-white text-sm rounded-lg focus:ring-cyan-500 focus:border-cyan-500 block w-52 p-2.5">
+                    <option value="all" {{ ($selectedProdi ?? 'all') === 'all' ? 'selected' : '' }}>Semua Prodi</option>
+                    @foreach($prodiList ?? [] as $prodiOpt)
+                        <option value="{{ $prodiOpt }}" {{ ($selectedProdi ?? 'all') === $prodiOpt ? 'selected' : '' }}>{{ $prodiOpt }}</option>
+                    @endforeach
+                </select>
+            </div>
             <div>
                 <label class="block text-xs font-semibold text-blue-300 uppercase tracking-widest mb-1">Bulan</label>
                 <select name="month" class="bg-blue-900/50 border border-blue-500/30 text-white text-sm rounded-lg focus:ring-cyan-500 focus:border-cyan-500 block w-32 p-2.5">
@@ -268,10 +281,30 @@
                     @endfor
                 </select>
             </div>
-            <button type="submit" class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-5 py-2.5 rounded-lg shadow-lg hover:from-cyan-400 hover:to-blue-500 transition-all border border-cyan-400/50">
+            <button type="submit" class="bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold px-5 py-2.5 rounded-lg shadow-lg hover:from-cyan-400 hover:to-blue-500 transition-all border border-cyan-400/50 cursor-pointer">
                 Terapkan
             </button>
         </form>
+    </div>
+
+    <!-- KPI Ringkasan Kunjungan Valid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-blue-950/40 border border-blue-500/20 p-4 rounded-2xl shadow-lg">
+            <span class="text-xs text-cyan-300 font-bold uppercase tracking-wider block">Total Kunjungan Valid</span>
+            <span class="text-2xl font-black text-white font-mono mt-1 block">{{ $kpiTotal }}</span>
+        </div>
+        <div class="bg-blue-950/40 border border-blue-500/20 p-4 rounded-2xl shadow-lg">
+            <span class="text-xs text-blue-300 font-bold uppercase tracking-wider block">Rata-rata / Hari Aktif</span>
+            <span class="text-2xl font-black text-cyan-300 font-mono mt-1 block">{{ $kpiAvg }}</span>
+        </div>
+        <div class="bg-blue-950/40 border border-blue-500/20 p-4 rounded-2xl shadow-lg">
+            <span class="text-xs text-emerald-300 font-bold uppercase tracking-wider block">Jam Puncak</span>
+            <span class="text-2xl font-black text-emerald-400 font-mono mt-1 block">{{ $kpiPeakTime }}</span>
+        </div>
+        <div class="bg-blue-950/40 border border-blue-500/20 p-4 rounded-2xl shadow-lg">
+            <span class="text-xs text-indigo-300 font-bold uppercase tracking-wider block">Wilayah Dominan</span>
+            <span class="text-lg font-black text-white mt-1 block truncate">{{ $kpiDominant }}</span>
+        </div>
     </div>
 
     <!-- Charts Grid -->
@@ -344,13 +377,107 @@
                 </div>
             </div>
         </div>
+
+        <!-- Prodi Chart -->
+        <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl overflow-hidden shadow-lg backdrop-blur-sm lg:col-span-2">
+            <div class="px-5 py-4 border-b border-slate-700/70 bg-slate-900/30 flex items-center justify-between">
+                <div>
+                    <h3 class="text-lg font-bold text-white tracking-wide">
+                        Statistik Kunjungan per Program Studi (Prodi)
+                    </h3>
+                    <p class="text-xs text-slate-400 mt-1">
+                        Distribusi kunjungan valid berdasarkan pemetaan NIM Polibatam &amp; profil anggota.
+                    </p>
+                </div>
+                <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                    {{ count($prodiData ?? []) }} Prodi Terdata
+                </span>
+            </div>
+            <div class="p-5">
+                <div class="relative h-64 w-full">
+                    <canvas id="prodiChart"></canvas>
+                </div>
+            </div>
+        </div>
         
+    </div>
+
+    <!-- Statistik Keamanan & Cooldown Terpisah -->
+    <div id="statistik-keamanan-cooldown" class="bg-amber-950/20 border border-amber-500/30 rounded-2xl p-5 backdrop-blur-md shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-500/20 pb-3">
+            <div>
+                <h3 class="text-sm font-bold text-amber-300 uppercase tracking-widest flex items-center gap-2">
+                    <span>🛡️</span> Statistik Keamanan &amp; Cooldown (Terpisah dari Kunjungan Valid)
+                </h3>
+                <p class="text-xs text-amber-100/70 mt-1">
+                    Log penolakan Anti-Passback tidak dihitung ke grafik kunjungan agar statistik kedatangan tetap akurat.
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="bg-slate-900/60 border border-amber-500/30 rounded-xl p-4">
+                <span class="text-xs text-amber-200/70 font-semibold block">Total Penolakan Cooldown</span>
+                <span class="text-2xl font-black text-amber-400 font-mono mt-1 block">{{ $securityStats['total_cooldown'] ?? 0 }}</span>
+            </div>
+            <div class="bg-slate-900/60 border border-amber-500/30 rounded-xl p-4">
+                <span class="text-xs text-amber-200/70 font-semibold block">Rasio Anomali Tap</span>
+                <span class="text-2xl font-black text-rose-400 font-mono mt-1 block">{{ $securityStats['anomaly_ratio'] ?? 0 }}%</span>
+                <span class="text-[10px] text-slate-400">dari {{ $securityStats['total_attempts'] ?? 0 }} total percobaan tap</span>
+            </div>
+            <div class="bg-slate-900/60 border border-amber-500/30 rounded-xl p-4">
+                <span class="text-xs text-amber-200/70 font-semibold block">Kartu Unik Pemicu</span>
+                <span class="text-2xl font-black text-white font-mono mt-1 block">{{ count($securityStats['top_triggers'] ?? []) }}</span>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left text-amber-50">
+                <thead class="text-[11px] text-amber-300 uppercase bg-amber-950/50 border-b border-amber-500/30">
+                    <tr>
+                        <th class="px-4 py-2.5">No</th>
+                        <th class="px-4 py-2.5">Kode Kartu / ID</th>
+                        <th class="px-4 py-2.5">Nama Pemilik</th>
+                        <th class="px-4 py-2.5">Prodi</th>
+                        <th class="px-4 py-2.5 text-center">Jumlah Cooldown</th>
+                        <th class="px-4 py-2.5">Kejadian Terakhir</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @forelse($securityStats['top_triggers'] ?? [] as $idx => $trig)
+                        <tr class="border-b border-amber-500/10 hover:bg-amber-900/20">
+                            <td class="px-4 py-2.5">{{ $idx + 1 }}</td>
+                            <td class="px-4 py-2.5 font-mono text-amber-300 font-bold">{{ $trig['scanned_code'] }}</td>
+                            <td class="px-4 py-2.5 font-semibold">{{ $trig['name'] }}</td>
+                            <td class="px-4 py-2.5">{{ $trig['prodi'] }}</td>
+                            <td class="px-4 py-2.5 text-center font-mono font-bold text-rose-300">{{ $trig['total'] }}x</td>
+                            <td class="px-4 py-2.5 font-mono text-slate-300">{{ $trig['last_incident_at'] }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="px-4 py-4 text-center text-amber-200/60">Tidak ada insiden penolakan cooldown pada periode ini.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
     </div>
 
     <!-- Data Table -->
     <div id="log-kunjungan-detail" class="bg-blue-950/40 p-5 rounded-2xl border border-blue-500/20 backdrop-blur-md shadow-xl overflow-hidden scroll-mt-6">
-        <div class="flex items-center mb-4">
-            <h3 class="text-sm font-bold text-cyan-300 uppercase tracking-widest">📋 Log Kunjungan Detail</h3>
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+            <h3 class="text-sm font-bold text-cyan-300 uppercase tracking-widest">📋 Log Kunjungan Detail (Valid)</h3>
+            <div class="flex flex-wrap gap-2">
+                <a href="{{ route('admin.analytics.export', ['type' => 'excel', 'month' => $selectedMonth, 'year' => $selectedYear, 'prodi' => $selectedProdi ?? 'all']) }}" class="flex items-center gap-1.5 bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition border border-emerald-400/50 shadow cursor-pointer">
+                    <span>Export Excel</span>
+                </a>
+                <a href="{{ route('admin.analytics.export', ['type' => 'csv', 'month' => $selectedMonth, 'year' => $selectedYear, 'prodi' => $selectedProdi ?? 'all']) }}" class="flex items-center gap-1.5 bg-cyan-600/90 hover:bg-cyan-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition border border-cyan-400/50 shadow cursor-pointer">
+                    <span>Export CSV</span>
+                </a>
+                <a href="{{ route('admin.analytics.export', ['type' => 'pdf', 'month' => $selectedMonth, 'year' => $selectedYear, 'prodi' => $selectedProdi ?? 'all']) }}" class="flex items-center gap-1.5 bg-rose-600/90 hover:bg-rose-500 text-white text-xs font-bold px-3.5 py-2 rounded-lg transition border border-rose-400/50 shadow cursor-pointer">
+                    <span>Cetak PDF</span>
+                </a>
+            </div>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm text-left text-blue-100">
@@ -359,6 +486,7 @@
                         <th class="px-4 py-3 rounded-tl-lg">No</th>
                         <th class="px-4 py-3">Waktu Masuk</th>
                         <th class="px-4 py-3">Nama Pengunjung</th>
+                        <th class="px-4 py-3">Prodi</th>
                         <th class="px-4 py-3">Gender</th>
                         <th class="px-4 py-3">Umur</th>
                         <th class="px-4 py-3 rounded-tr-lg">Wilayah</th>
@@ -368,18 +496,20 @@
                     @forelse($paginatedLogs as $index => $log)
                         @php
                             $age = $log->user && $log->user->tanggal_lahir ? \Carbon\Carbon::parse($log->user->tanggal_lahir)->age : '-';
+                            $prodi = $log->prodi ?: ($log->user?->prodi ?? \App\Services\NimProdiMapper::resolve($log->user?->nim ?? $log->scanned_code));
                         @endphp
                         <tr class="border-b border-blue-500/10 hover:bg-blue-800/30 transition-colors">
                             <td class="px-4 py-3">{{ $paginatedLogs->firstItem() + $index }}</td>
                             <td class="px-4 py-3 font-mono text-cyan-200">{{ \Carbon\Carbon::parse($log->created_at)->format('d M Y, H:i') }}</td>
                             <td class="px-4 py-3 font-semibold text-white">{{ $log->user->name ?? 'Unknown / Guest' }}</td>
+                            <td class="px-4 py-3 text-xs text-cyan-100/90">{{ $prodi }}</td>
                             <td class="px-4 py-3">{{ $log->user ? ($log->user->gender == 'L' ? 'Laki-laki' : 'Perempuan') : '-' }}</td>
                             <td class="px-4 py-3">{{ $age }} Thn</td>
                             <td class="px-4 py-3">{{ $log->user->kecamatan_domisili ?? '-' }}</td>
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="px-4 py-6 text-center text-slate-400">Tidak ada data kunjungan di bulan ini.</td>
+                            <td colspan="7" class="px-4 py-6 text-center text-slate-400">Tidak ada data kunjungan di bulan ini.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -611,6 +741,44 @@
             }
         }
     });
+
+    const prodiCtx = document.getElementById('prodiChart');
+    if (prodiCtx) {
+        const prodiCtx2D = prodiCtx.getContext('2d');
+        const prodiGradient = prodiCtx2D.createLinearGradient(0, 0, 500, 0);
+        prodiGradient.addColorStop(0, 'rgba(6, 182, 212, 0.15)');
+        prodiGradient.addColorStop(1, '#06b6d4');
+
+        const prodiData = @json($prodiData ?? []);
+        new Chart(prodiCtx, {
+            type: 'bar',
+            data: {
+                labels: Object.keys(prodiData),
+                datasets: [{
+                    label: 'Kunjungan Valid',
+                    data: Object.values(prodiData),
+                    backgroundColor: prodiGradient,
+                    borderRadius: 50,
+                    borderSkipped: false,
+                    barThickness: 14
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                indexAxis: 'y',
+                scales: {
+                    x: { beginAtZero: true, grid: { display: false }, ticks: { precision: 0 } },
+                    y: { grid: { display: false } }
+                },
+                plugins: {
+                    legend: { display: false },
+                    tooltip: tooltipConfig,
+                    glowPlugin: { color: 'rgba(6, 182, 212, 0.35)', blur: 10 }
+                }
+            }
+        });
+    }
 </script>
 
 <script>

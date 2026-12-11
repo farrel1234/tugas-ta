@@ -2,9 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\KioskHeartbeat;
+use App\Models\KioskSetting;
 use App\Models\Menu;
 use App\Models\Step;
 use App\Models\VisitorLog;
+use App\Services\GateSecurityStatsService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -33,16 +37,31 @@ class MenuController extends Controller
      * Menampilkan daftar menu pada Dashboard Admin (aktif dan sampah).
      * Diurutkan secara numerik alami (1, 2, ..., 10).
      */
-    public function index()
+    public function index(GateSecurityStatsService $securityStatsService)
     {
+        $today = Carbon::today('Asia/Jakarta');
         $menus = Menu::with('steps')->orderByNaturalNum()->get();
         $trashedMenus = Menu::onlyTrashed()->with('steps')->orderByNaturalNum()->get();
         $totalMenus = $menus->count();
         $totalSteps = Step::whereHas('menu')->count();
         $recentLogs = VisitorLog::with('user')->latest()->take(100)->get();
-        $totalVisitorsToday = VisitorLog::whereDate('created_at', today())->count();
+        // Hanya hitung kunjungan valid (kecualikan Ditolak Cooldown & Gerbang Terkunci)
+        $totalVisitorsToday = VisitorLog::whereDate('created_at', $today)->validVisits()->count();
+        $securityStatsToday = $securityStatsService->getDailySecurityStats($today);
+        $kioskHeartbeat = KioskHeartbeat::getStatusSummary();
+        $kioskSetting = KioskSetting::current();
 
-        return view('admin.dashboard', compact('menus', 'trashedMenus', 'totalMenus', 'totalSteps', 'recentLogs', 'totalVisitorsToday'));
+        return view('admin.dashboard', compact(
+            'menus',
+            'trashedMenus',
+            'totalMenus',
+            'totalSteps',
+            'recentLogs',
+            'totalVisitorsToday',
+            'securityStatsToday',
+            'kioskHeartbeat',
+            'kioskSetting'
+        ));
     }
 
     /**

@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\KioskSetting;
 use App\Models\Menu;
-use App\Models\VisitorLog;
 use App\Models\User;
+use App\Models\VisitorLog;
+use App\Services\NimProdiMapper;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -15,12 +17,12 @@ class KioskController extends Controller
      */
     public function index()
     {
-        $menus = Menu::with(['steps' => fn($q) => $q->orderBy('step_order', 'asc')])
+        $menus = Menu::with(['steps' => fn ($q) => $q->orderBy('step_order', 'asc')])
             ->orderByNaturalNum()
             ->get();
 
         $libraryData = $menus->map(function ($menu) {
-            $steps = $menu->steps->map(function ($step) {
+            $steps = $menu->steps->map(function ($step) use ($menu) {
                 return [
                     'id' => $step->id,
                     'order' => $step->step_order,
@@ -37,7 +39,7 @@ class KioskController extends Controller
                         'order' => 1,
                         'text' => $menu->desc ?: $menu->title,
                         'img' => asset('templating/img/polibatam.png'),
-                    ]
+                    ],
                 ];
             }
 
@@ -50,14 +52,16 @@ class KioskController extends Controller
             ];
         })->values()->all();
 
-        // Data awal Traffic Tank Silinder hari ini
+        $setting = KioskSetting::current();
+        $maxTankCapacity = max(1, (int) ($setting->max_tank_capacity ?? 400));
+
+        // Data awal Traffic Tank Silinder hari ini (kecualikan Ditolak Cooldown & Gerbang Terkunci)
         $today = Carbon::today('Asia/Jakarta');
-        $bisaMasuk = VisitorLog::whereDate('created_at', $today)->where('status', 'Bisa Masuk')->count();
-        $belumPerpanjang = VisitorLog::whereDate('created_at', $today)->where('status', 'Belum Perpanjang')->count();
-        $belumDaftar = VisitorLog::whereDate('created_at', $today)->where('status', 'Belum Daftar')->count();
+        $bisaMasuk = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_VALID)->count();
+        $belumPerpanjang = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_EXPIRED)->count();
+        $belumDaftar = VisitorLog::whereDate('created_at', $today)->where('status', VisitorLog::STATUS_UNREGISTERED)->count();
         $totalVisitors = $bisaMasuk + $belumPerpanjang + $belumDaftar;
-        $dailyTarget = 400;
-        $capacityPct = $totalVisitors > 0 ? round(($totalVisitors / $dailyTarget) * 100, 1) : 0;
+        $capacityPct = $totalVisitors > 0 ? round(($totalVisitors / $maxTankCapacity) * 100, 1) : 0;
 
         $pctGreen = $totalVisitors > 0 ? round(($bisaMasuk / $totalVisitors) * 100, 1) : 0;
         $pctGray = $totalVisitors > 0 ? round(($belumPerpanjang / $totalVisitors) * 100, 1) : 0;
@@ -65,6 +69,7 @@ class KioskController extends Controller
 
         $trafficData = [
             'total' => $totalVisitors,
+            'max_tank_capacity' => $maxTankCapacity,
             'capacity_percentage' => $capacityPct,
             'status_counts' => [
                 'bisa_masuk' => $bisaMasuk,
@@ -78,10 +83,58 @@ class KioskController extends Controller
             ],
         ];
 
-        // Data Demografi Pemustaka dari Database Lokal (tabel users)
+        // Data Demografi & Top Prodi Pengunjung Unik Hari Ini
         $demographicData = $this->getDemographicDataArray();
 
-        return view('kiosk.index', compact('libraryData', 'trafficData', 'demographicData'));
+        // Top Prodi hari ini (hanya tap valid Bisa Masuk)
+        $topProdi = VisitorLog::select('prodi', DB::raw('count(*) as total'))
+            ->whereDate('created_at', $today)
+            ->where('status', VisitorLog::STATUS_VALID)
+            ->whereNotNull('prodi')
+            ->groupBy('prodi')
+            ->orderByDesc('total')
+            ->take(5)
+            ->get()
+            ->map(fn ($row) => [
+                'prodi' => $row->prodi,
+                'total' => (int) $row->total,
+            ])
+            ->values()
+            ->all();
+
+        // Leaderboard Pahlawan Literasi bulan ini (hanya tap valid Bisa Masuk)
+        $currentMonth = Carbon::now('Asia/Jakarta');
+        $topVisitors = VisitorLog::select('user_id', DB::raw('count(*) as total_kunjungan'))
+            ->whereNotNull('user_id')
+            ->whereMonth('created_at', $currentMonth->month)
+            ->whereYear('created_at', $currentMonth->year)
+            ->where('status', VisitorLog::STATUS_VALID)
+            ->groupBy('user_id')
+            ->orderByDesc('total_kunjungan')
+            ->take(3)
+            ->with('user:id,name,nim,prodi')
+            ->get()
+            ->map(fn ($log, $idx) => [
+                'rank' => $idx + 1,
+                'user_id' => $log->user_id,
+                'name' => $log->user?->name ?? 'Mahasiswa',
+                'nim' => $log->user?->nim ?? '-',
+                'prodi' => $log->user?->prodi ?? NimProdiMapper::resolve($log->user?->nim),
+                'total' => (int) $log->total_kunjungan,
+            ])
+            ->values()
+            ->all();
+
+        $kioskSettings = $setting->toPublicPayload();
+
+        return view('kiosk.index', compact(
+            'libraryData',
+            'trafficData',
+            'demographicData',
+            'topProdi',
+            'topVisitors',
+            'kioskSettings'
+        ));
     }
 
     /**
@@ -94,21 +147,20 @@ class KioskController extends Controller
 
     /**
      * Membangun payload statistik demografi pengunjung unik gerbang hari ini (Opsi B).
+     * Mengecualikan seluruh penolakan cooldown karena memfilter status 'Bisa Masuk'.
      */
     private function getDemographicDataArray(): array
     {
         $today = Carbon::today('Asia/Jakarta');
 
-        // Ambil ID pengguna unik dari orang yang berhasil scan/tap gerbang hari ini
         $uniqueUserIds = VisitorLog::whereDate('created_at', $today)
-            ->where('status', 'Bisa Masuk')
+            ->where('status', VisitorLog::STATUS_VALID)
             ->whereNotNull('user_id')
             ->distinct()
             ->pluck('user_id');
 
         $totalUniqueVisitors = $uniqueUserIds->count();
 
-        // Ambil data profil pengunjung unik dari database
         $visitors = User::whereIn('id', $uniqueUserIds)->get();
 
         // 1. Rasio Gender Hari Ini (Pengunjung Unik)
@@ -164,6 +216,22 @@ class KioskController extends Controller
             ->values()
             ->all();
 
+        // 4. Top Prodi Pengunjung Unik Hari Ini
+        $topProdi = $visitors->map(function ($v) {
+            return NimProdiMapper::resolve($v->nim, $v->prodi);
+        })
+            ->countBy()
+            ->sortDesc()
+            ->take(5)
+            ->map(function ($count, $prodiName) {
+                return [
+                    'prodi' => $prodiName,
+                    'total' => $count,
+                ];
+            })
+            ->values()
+            ->all();
+
         $badgeText = $totalUniqueVisitors > 0 ? $totalUniqueVisitors . ' Pengunjung' : 'Live Hari Ini';
 
         return [
@@ -173,6 +241,7 @@ class KioskController extends Controller
             'gender' => $genderRatio,
             'age_groups' => $topAgeGroups,
             'regions' => $topRegions,
+            'top_prodi' => $topProdi,
         ];
     }
 }

@@ -2,22 +2,31 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\VisitorLog;
+use App\Services\GateSecurityStatsService;
+use App\Services\NimProdiMapper;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class AnalyticsController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, GateSecurityStatsService $securityStatsService)
     {
         $selectedMonth = $request->input('month', now()->format('m'));
         $selectedYear = $request->input('year', now()->format('Y'));
+        $selectedProdi = $request->input('prodi', 'all');
 
-        // Load all logs for chart data
-        $logs = VisitorLog::with('user')
+        // Hanya hitung kunjungan valid ('Bisa Masuk'), kecualikan Ditolak (Cooldown) dan Gerbang Terkunci
+        $validBaseQuery = VisitorLog::with('user')
+            ->validVisits()
             ->whereMonth('created_at', $selectedMonth)
-            ->whereYear('created_at', $selectedYear)
-            ->get();
+            ->whereYear('created_at', $selectedYear);
+
+        if ($selectedProdi && $selectedProdi !== 'all') {
+            $validBaseQuery->where('prodi', $selectedProdi);
+        }
+
+        $logs = (clone $validBaseQuery)->get();
 
         // 1. Tren Harian (Line Chart)
         $dailyTrend = [];
@@ -52,7 +61,7 @@ class AnalyticsController extends Controller
             '23-25 Tahun' => 0,
             '>25 Tahun' => 0,
         ];
-        
+
         foreach ($logs as $log) {
             if ($log->user && $log->user->tanggal_lahir) {
                 $age = Carbon::parse($log->user->tanggal_lahir)->age;
@@ -73,17 +82,28 @@ class AnalyticsController extends Controller
         foreach ($logs as $log) {
             if ($log->user && $log->user->kecamatan_domisili) {
                 $region = $log->user->kecamatan_domisili;
-                if (!isset($regionData[$region])) {
-                    $regionData[$region] = 0;
-                }
-                $regionData[$region]++;
+                $regionData[$region] = ($regionData[$region] ?? 0) + 1;
             }
         }
         arsort($regionData);
 
-                // KPI Calculations
+        // 5. Statistik Kunjungan per Prodi
+        $prodiData = [];
+        foreach ($logs as $log) {
+            $prodi = $log->prodi ?: ($log->user?->prodi ?? NimProdiMapper::resolve($log->user?->nim ?? $log->scanned_code));
+            $prodiData[$prodi] = ($prodiData[$prodi] ?? 0) + 1;
+        }
+        arsort($prodiData);
+
+        // Daftar seluruh Prodi yang tersedia di data bulan/konfigurasi untuk dropdown filter
+        $prodiList = collect(array_merge(
+            NimProdiMapper::allProdiNames(),
+            VisitorLog::whereNotNull('prodi')->distinct()->pluck('prodi')->all()
+        ))->unique()->values()->all();
+
+        // KPI Calculations (khusus kunjungan valid)
         $kpiTotal = count($logs);
-        
+
         $kpiAvg = 0;
         $activeDays = count(array_filter($dailyTrend));
         if ($activeDays > 0) {
@@ -93,8 +113,7 @@ class AnalyticsController extends Controller
         $hourTrend = [];
         foreach ($logs as $log) {
             $hour = Carbon::parse($log->created_at)->format('H:00');
-            if(!isset($hourTrend[$hour])) $hourTrend[$hour] = 0;
-            $hourTrend[$hour]++;
+            $hourTrend[$hour] = ($hourTrend[$hour] ?? 0) + 1;
         }
         $kpiPeakTime = '-';
         if (!empty($hourTrend)) {
@@ -107,22 +126,32 @@ class AnalyticsController extends Controller
             $kpiDominant = array_key_first($regionData);
         }
 
-        // 5. Pagination Table Data (Log Kunjungan Detail)
-        $paginatedLogs = VisitorLog::with('user')
-            ->whereMonth('created_at', $selectedMonth)
-            ->whereYear('created_at', $selectedYear)
-            ->orderBy('created_at', 'desc')
-            ->paginate(15)->onEachSide(1);
+        // Statistik Keamanan & Cooldown Terpisah
+        $securityStats = $securityStatsService->getMonthlySecurityStats($selectedMonth, $selectedYear, $selectedProdi);
 
-        $paginatedLogs->appends(['month' => $selectedMonth, 'year' => $selectedYear])->fragment('log-kunjungan-detail');
+        // 6. Pagination Table Data (Log Kunjungan Valid Detail)
+        $paginatedLogs = (clone $validBaseQuery)
+            ->orderBy('created_at', 'desc')
+            ->paginate(15)
+            ->onEachSide(1);
+
+        $paginatedLogs->appends([
+            'month' => $selectedMonth,
+            'year' => $selectedYear,
+            'prodi' => $selectedProdi,
+        ])->fragment('log-kunjungan-detail');
 
         return view('admin.analytics', compact(
             'selectedMonth',
             'selectedYear',
+            'selectedProdi',
+            'prodiList',
             'dailyTrend',
             'genderData',
             'ageGroups',
             'regionData',
+            'prodiData',
+            'securityStats',
             'paginatedLogs',
             'kpiTotal',
             'kpiAvg',
@@ -133,22 +162,29 @@ class AnalyticsController extends Controller
 
     public function export(Request $request)
     {
-        $type        = $request->input('type');
-        $month       = $request->input('month', now()->format('m'));
-        $year        = $request->input('year', now()->format('Y'));
+        $type = $request->input('type');
+        $month = $request->input('month', now()->format('m'));
+        $year = $request->input('year', now()->format('Y'));
+        $prodi = $request->input('prodi', 'all');
 
-        $logs = VisitorLog::with('user')
+        $query = VisitorLog::with('user')
+            ->validVisits()
             ->whereMonth('created_at', $month)
-            ->whereYear('created_at', $year)
-            ->orderBy('created_at', 'desc')
-            ->get();
+            ->whereYear('created_at', $year);
 
+        if ($prodi && $prodi !== 'all') {
+            $query->where('prodi', $prodi);
+        }
+
+        $logs = $query->orderBy('created_at', 'desc')->get();
         $monthName = Carbon::create($year, $month)->translatedFormat('F');
 
         if ($type === 'excel') {
             return $this->exportExcel($logs, $monthName, $year);
         } elseif ($type === 'pdf') {
-            return $this->exportPdf($logs, $monthName, $year);
+            return $this->exportPdf($logs, $monthName, $year, $prodi);
+        } elseif ($type === 'csv') {
+            return $this->exportCsv($logs, $monthName, $year);
         }
 
         return back()->with('error', 'Tipe ekspor tidak valid.');
@@ -165,27 +201,31 @@ class AnalyticsController extends Controller
         $headerStyle = (new \OpenSpout\Common\Entity\Style\Style())->withFontBold(true);
 
         $writer->addRow(\OpenSpout\Common\Entity\Row::fromValuesWithStyle(
-            ["LOG KUNJUNGAN DETAIL - {$monthName} {$year}"], $headerStyle
+            ["LOG KUNJUNGAN VALID DETAIL - {$monthName} {$year}"],
+            $headerStyle
         ));
         $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues([]));
 
-        $headers = ['NO', 'WAKTU MASUK', 'NAMA PENGUNJUNG', 'GENDER', 'UMUR', 'WILAYAH'];
+        $headers = ['NO', 'WAKTU MASUK', 'NAMA PENGUNJUNG', 'NIM', 'PRODI', 'GENDER', 'UMUR', 'WILAYAH'];
         $writer->addRow(\OpenSpout\Common\Entity\Row::fromValuesWithStyle($headers, $headerStyle));
 
         if ($logs->isEmpty()) {
-            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(['-', '-', 'Tidak ada data kunjungan.', '-', '-', '-']));
+            $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues(['-', '-', 'Tidak ada data kunjungan.', '-', '-', '-', '-', '-']));
         } else {
             foreach ($logs as $index => $log) {
-                $age    = ($log->user && $log->user->tanggal_lahir) ? Carbon::parse($log->user->tanggal_lahir)->age . ' Thn' : '-';
+                $age = ($log->user && $log->user->tanggal_lahir) ? Carbon::parse($log->user->tanggal_lahir)->age . ' Thn' : '-';
                 $gender = '-';
                 if ($log->user) {
                     $gender = $log->user->gender === 'L' ? 'Laki-laki' : ($log->user->gender === 'P' ? 'Perempuan' : '-');
                 }
+                $prodi = $log->prodi ?: ($log->user?->prodi ?? NimProdiMapper::resolve($log->user?->nim ?? $log->scanned_code));
 
                 $writer->addRow(\OpenSpout\Common\Entity\Row::fromValues([
                     $index + 1,
                     $log->created_at ? Carbon::parse($log->created_at)->format('d/m/Y H:i') : '-',
                     $log->user->name ?? 'Unknown / Guest',
+                    $log->user->nim ?? '-',
+                    $prodi,
                     $gender,
                     $age,
                     $log->user->kecamatan_domisili ?? '-',
@@ -200,11 +240,42 @@ class AnalyticsController extends Controller
         ])->deleteFileAfterSend(true);
     }
 
-    private function exportPdf($logs, $monthName, $year)
+    private function exportCsv($logs, $monthName, $year)
+    {
+        $fileName = "Log_Kunjungan_{$monthName}_{$year}.csv";
+
+        return response()->streamDownload(function () use ($logs) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['NO', 'WAKTU MASUK', 'NAMA PENGUNJUNG', 'NIM', 'PRODI', 'GENDER', 'UMUR', 'WILAYAH']);
+
+            foreach ($logs as $index => $log) {
+                $age = ($log->user && $log->user->tanggal_lahir) ? Carbon::parse($log->user->tanggal_lahir)->age . ' Thn' : '-';
+                $gender = $log->user ? ($log->user->gender === 'L' ? 'Laki-laki' : ($log->user->gender === 'P' ? 'Perempuan' : '-')) : '-';
+                $prodi = $log->prodi ?: ($log->user?->prodi ?? NimProdiMapper::resolve($log->user?->nim ?? $log->scanned_code));
+
+                fputcsv($handle, [
+                    $index + 1,
+                    $log->created_at ? Carbon::parse($log->created_at)->format('d/m/Y H:i') : '-',
+                    $log->user->name ?? 'Unknown / Guest',
+                    $log->user->nim ?? '-',
+                    $prodi,
+                    $gender,
+                    $age,
+                    $log->user->kecamatan_domisili ?? '-',
+                ]);
+            }
+
+            fclose($handle);
+        }, $fileName, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function exportPdf($logs, $monthName, $year, $prodiFilter = 'all')
     {
         $fileName = "Log_Kunjungan_{$monthName}_{$year}.pdf";
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.exports.visitor_pdf', compact('logs', 'monthName', 'year'))
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('admin.exports.visitor_pdf', compact('logs', 'monthName', 'year', 'prodiFilter'))
             ->setPaper('a4', 'landscape');
 
         return $pdf->download($fileName);

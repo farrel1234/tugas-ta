@@ -229,14 +229,19 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" /></svg>
                             Data Anggota
                         </a>
+                        <a href="{{ route('admin.settings.index') }}" class="flex items-center gap-3 font-medium px-4 py-2.5 rounded-xl text-sm transition {{ request()->routeIs('admin.settings.*') ? 'bg-gradient-to-r from-cyan-500/20 to-blue-600/20 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-blue-200/70 hover:text-white hover:bg-blue-900/40' }}">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3"/></svg>
+                            Pengaturan & Remote Kiosk
+                        </a>
                     </nav>
                 </div>
             </div>
 
             <div class="bg-blue-950/60 border border-blue-500/20 p-3.5 rounded-xl text-xs text-blue-200/60">
                 <span class="block font-bold text-white mb-1">Status Kiosk</span>
-                <div class="flex items-center gap-2 text-emerald-400 font-semibold">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Live Display Active
+                <div id="dash-sidebar-hb" class="flex items-center gap-2 {{ ($kioskHeartbeat['is_online'] ?? false) ? 'text-emerald-400' : 'text-rose-400' }} font-semibold">
+                    <span class="w-2 h-2 rounded-full {{ ($kioskHeartbeat['is_online'] ?? false) ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400' }}"></span>
+                    <span>{{ ($kioskHeartbeat['is_online'] ?? false) ? 'TV Kiosk Online' : 'TV Kiosk Offline' }}</span>
                 </div>
             </div>
         </aside>
@@ -268,6 +273,64 @@
                     </ul>
                 </div>
             @endif
+
+            <!-- Kiosk Health, Mode Gerbang & Keamanan Cooldown Strip -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="bg-[#0B1E3F]/60 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-cyan-300 block">Status Layar TV Kiosk</span>
+                        <div class="flex items-center gap-2 mt-1">
+                            <span id="dash-hb-badge" class="px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 {{ ($kioskHeartbeat['is_online'] ?? false) ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' : 'bg-rose-500/20 text-rose-300 border-rose-500/40' }}">
+                                <span id="dash-hb-dot" class="w-2 h-2 rounded-full {{ ($kioskHeartbeat['is_online'] ?? false) ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400' }}"></span>
+                                <span id="dash-hb-label">{{ $kioskHeartbeat['status_label'] ?? 'Offline' }}</span>
+                            </span>
+                            <span id="dash-hb-pending" class="text-[11px] font-mono text-blue-200/70">{{ $kioskHeartbeat['pending_offline_logs'] ?? 0 }} antrean offline</span>
+                        </div>
+                        <span id="dash-hb-last-seen" class="text-[10px] text-blue-300/60 block mt-1 font-mono">{{ $kioskHeartbeat['last_seen_text'] ?? 'Belum pernah terhubung' }}</span>
+                    </div>
+                    <form action="{{ route('admin.settings.remote-refresh') }}" method="POST">
+                        @csrf
+                        <button type="submit" class="px-3 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 border border-cyan-400/40 text-xs font-bold cursor-pointer">
+                            Refresh TV
+                        </button>
+                    </form>
+                </div>
+
+                <div class="bg-[#0B1E3F]/60 border border-blue-500/30 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg">
+                    <div class="min-w-0">
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-indigo-300 block">Mode Gerbang &amp; Remote</span>
+                        <div class="flex items-center gap-2 mt-1 flex-wrap">
+                            <span id="dash-gate-mode" class="text-sm font-black uppercase text-white font-mono">{{ strtoupper(str_replace('_', ' ', $kioskSetting->gate_mode ?? 'normal')) }}</span>
+                            <span id="dash-emergency-badge" class="{{ ($kioskSetting->emergency_active ?? false) ? '' : 'hidden' }} px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 animate-pulse">DARURAT AKTIF</span>
+                        </div>
+                        <span class="text-[10px] text-blue-300/60 block mt-1">Cooldown: {{ $kioskSetting->cooldown_seconds ?? 30 }} dtk | Kapasitas: {{ $kioskSetting->max_tank_capacity ?? 400 }}</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 flex-shrink-0">
+                        <button type="button" id="open-quick-emergency-btn" onclick="openQuickEmergencyModal()" class="px-3 py-2 rounded-xl {{ ($kioskSetting->emergency_active ?? false) ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400 animate-pulse' : 'bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border-rose-500/40' }} border text-xs font-bold cursor-pointer transition">
+                            {{ ($kioskSetting->emergency_active ?? false) ? 'Darurat ON' : 'Darurat' }}
+                        </button>
+                        <a href="{{ route('admin.settings.index') }}" class="px-3 py-2 rounded-xl bg-blue-600/40 hover:bg-blue-500/50 text-white border border-blue-400/40 text-xs font-bold">
+                            Kelola
+                        </a>
+                    </div>
+                </div>
+
+                <div class="bg-amber-950/25 border border-amber-500/30 rounded-2xl p-4 flex items-center justify-between gap-3 shadow-lg">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-widest text-amber-300 block">Keamanan Cooldown Hari Ini</span>
+                        <div class="flex items-baseline gap-2 mt-1">
+                            <span id="dash-cooldown-count" class="text-2xl font-black text-amber-300 font-mono">{{ $securityStatsToday['total_cooldown'] ?? 0 }}</span>
+                            <span class="text-xs text-amber-200/70">ditolak</span>
+                            <span class="text-amber-500/50">|</span>
+                            <span id="dash-cooldown-ratio" class="text-xs font-mono font-bold text-rose-300">{{ $securityStatsToday['anomaly_ratio'] ?? 0 }}% rasio anomali</span>
+                        </div>
+                        <span class="text-[10px] text-amber-200/60 block mt-1">Dikecualikan dari hitungan kunjungan sah</span>
+                    </div>
+                    <a href="{{ route('admin.analytics') }}#statistik-keamanan-cooldown" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/40 text-xs font-bold">
+                        Detail
+                    </a>
+                </div>
+            </div>
 
             <!-- Summary Stat Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
@@ -740,6 +803,16 @@
                                                     <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                                                     Bisa Masuk
                                                 </span>
+                                            @elseif($log->status === 'Ditunda (Tamu/Alumni)')
+                                                <span class="bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/50 px-3 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1.5">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-fuchsia-400"></span>
+                                                    Ditunda (Isi Tamu)
+                                                </span>
+                                            @elseif($log->status === 'Ditolak (Gerbang Terkunci)')
+                                                <span class="bg-rose-500/20 text-rose-200 border border-rose-400/50 px-3 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1.5">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                                                    Terkunci
+                                                </span>
                                             @elseif($log->status === 'Ditolak (Cooldown)')
                                                 <span class="bg-amber-500/20 text-amber-300 border border-amber-500/40 px-3 py-1 rounded-full text-[10px] font-bold inline-flex items-center gap-1.5">
                                                     <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
@@ -775,6 +848,58 @@
 
 
         </main>
+    </div>
+</div>
+
+<!-- Modal Kontrol Darurat & Mode Gerbang Cepat (1-Klik dari Dashboard) -->
+<div id="quickEmergencyModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4 hidden">
+    <div class="bg-[#091731] border border-rose-500/50 rounded-3xl w-full max-w-xl overflow-hidden shadow-2xl flex flex-col">
+        <div class="bg-gradient-to-r from-rose-950/90 to-[#0B1E3F] p-4 sm:p-5 border-b border-rose-500/30 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-rose-300">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div>
+                    <h3 class="text-sm sm:text-base font-black text-white uppercase tracking-wider">Kontrol Darurat &amp; Mode Gerbang Kiosk</h3>
+                    <p class="text-[11px] text-rose-200/80">Langsung tayang di layar TV Kiosk dalam &le; 3 detik</p>
+                </div>
+            </div>
+            <button type="button" onclick="closeQuickEmergencyModal()" class="w-8 h-8 rounded-xl bg-blue-950/70 hover:bg-rose-500/20 hover:text-rose-300 text-blue-300 border border-blue-500/30 flex items-center justify-center transition cursor-pointer text-lg font-bold">&times;</button>
+        </div>
+
+        <div class="p-5 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-rose-300">Preset Pesan:</span>
+                <button type="button" onclick="setDashEmergencyPreset('Perpustakaan tutup sementara 15 menit untuk istirahat/sterilisasi. Mohon menunggu dengan tertib.')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/30 text-[11px] font-semibold text-rose-200 cursor-pointer">Tutup Sementara</button>
+                <button type="button" onclick="setDashEmergencyPreset('PERHATIAN DARURAT: Harap seluruh pengunjung segera menuju jalur evakuasi terdekat sesuai arahan petugas.')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/30 text-[11px] font-semibold text-rose-200 cursor-pointer">Evakuasi</button>
+                <button type="button" onclick="setDashEmergencyPreset('Mohon maaf, gerbang dan sistem layanan perpustakaan sedang dalam pemeliharaan singkat.')" class="px-2.5 py-1 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/30 text-[11px] font-semibold text-rose-200 cursor-pointer">Maintenance</button>
+            </div>
+
+            <div>
+                <label class="block text-xs font-bold text-rose-200 uppercase tracking-wider mb-1.5">Pesan Pengumuman Darurat</label>
+                <textarea id="dash-emergency-message" rows="3" class="w-full bg-slate-950/80 border border-rose-500/40 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-rose-400">{{ $kioskSetting->emergency_message ?: \App\Models\KioskSetting::DEFAULT_EMERGENCY_MESSAGE }}</textarea>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" onclick="sendDashQuickRemote({ emergency_active: 1 })" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white font-black text-xs uppercase tracking-wider shadow-lg cursor-pointer">
+                    Tayangkan Darurat Sekarang
+                </button>
+                <button type="button" onclick="sendDashQuickRemote({ emergency_active: 0 })" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-500/40 font-bold text-xs uppercase tracking-wider cursor-pointer">
+                    Matikan Pengumuman Darurat
+                </button>
+            </div>
+
+            <div class="pt-3 border-t border-blue-800/50">
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-2">Ganti Mode Gerbang Instan</span>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" onclick="sendDashQuickRemote({ gate_mode: 'normal' })" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-200 text-[11px] font-bold cursor-pointer">Normal</button>
+                    <button type="button" onclick="sendDashQuickRemote({ gate_mode: 'event_free' })" class="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-bold cursor-pointer">Event Bebas</button>
+                    <button type="button" onclick="sendDashQuickRemote({ gate_mode: 'locked' })" class="px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 text-[11px] font-bold cursor-pointer">Kunci Gerbang</button>
+                </div>
+            </div>
+
+            <div id="dash-remote-feedback" class="hidden text-xs font-semibold px-3.5 py-2 rounded-xl border"></div>
+        </div>
     </div>
 </div>
 
@@ -1502,7 +1627,153 @@
 
         if (statBelumDaftarCount) statBelumDaftarCount.innerText = data.status_counts?.belum_daftar ?? 0;
         if (statBelumDaftarPct) statBelumDaftarPct.innerText = pctRed + '%';
+
+        // Update kartu Keamanan Cooldown Hari Ini secara live (terpisah dari kunjungan valid)
+        if (data.security_stats && data.is_today) {
+            const cdCount = document.getElementById('dash-cooldown-count');
+            const cdRatio = document.getElementById('dash-cooldown-ratio');
+            if (cdCount) cdCount.innerText = data.security_stats.total_cooldown ?? 0;
+            if (cdRatio) cdRatio.innerText = `${data.security_stats.anomaly_ratio ?? 0}% rasio anomali`;
+        }
     }
+
+    function pollAdminHeartbeatStatus() {
+        fetch('{{ route('admin.settings.heartbeat-status') }}', { headers: { 'Accept': 'application/json' } })
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (!data || !data.heartbeat) return;
+                const hb = data.heartbeat;
+                const badge = document.getElementById('dash-hb-badge');
+                const dot = document.getElementById('dash-hb-dot');
+                const label = document.getElementById('dash-hb-label');
+                const pending = document.getElementById('dash-hb-pending');
+                const lastSeen = document.getElementById('dash-hb-last-seen');
+                const sidebarHb = document.getElementById('dash-sidebar-hb');
+                const gateModeEl = document.getElementById('dash-gate-mode');
+
+                if (hb.is_online) {
+                    if (badge) badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border-emerald-500/40';
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse';
+                    if (label) label.innerText = 'Online';
+                    if (sidebarHb) sidebarHb.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span><span>TV Kiosk Online</span>';
+                } else {
+                    if (badge) badge.className = 'px-2.5 py-0.5 rounded-full text-xs font-bold border inline-flex items-center gap-1.5 bg-rose-500/20 text-rose-300 border-rose-500/40';
+                    if (dot) dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+                    if (label) label.innerText = 'Offline';
+                    if (sidebarHb) sidebarHb.innerHTML = '<span class="w-2 h-2 rounded-full bg-rose-400"></span><span>TV Kiosk Offline</span>';
+                }
+
+                if (pending) pending.innerText = `${hb.pending_offline_logs ?? 0} antrean offline`;
+                if (lastSeen) lastSeen.innerText = hb.last_seen_text || 'Belum pernah terhubung';
+                if (gateModeEl && data.settings) {
+                    gateModeEl.innerText = String(data.settings.gate_mode || 'normal').replace('_', ' ').toUpperCase();
+                    syncDashboardEmergencyBadge(data.settings);
+                }
+            })
+            .catch(() => {});
+    }
+
+    function openQuickEmergencyModal() {
+        const m = document.getElementById('quickEmergencyModal');
+        if (m) m.classList.remove('hidden');
+    }
+
+    function closeQuickEmergencyModal() {
+        const m = document.getElementById('quickEmergencyModal');
+        if (m) m.classList.add('hidden');
+    }
+
+    function setDashEmergencyPreset(text) {
+        const input = document.getElementById('dash-emergency-message');
+        if (input) {
+            input.value = text;
+            input.focus();
+        }
+    }
+
+    function syncDashboardEmergencyBadge(settings) {
+        if (!settings) return;
+        const badge = document.getElementById('dash-emergency-badge');
+        const btn = document.getElementById('open-quick-emergency-btn');
+        const gateModeEl = document.getElementById('dash-gate-mode');
+        const isActive = !!settings.emergency_active;
+
+        if (badge) {
+            badge.classList.toggle('hidden', !isActive);
+        }
+        if (btn) {
+            btn.innerText = isActive ? 'Darurat ON' : 'Darurat';
+            btn.className = 'px-3 py-2 rounded-xl border text-xs font-bold cursor-pointer transition ' +
+                (isActive ? 'bg-rose-600 hover:bg-rose-500 text-white border-rose-400 animate-pulse' : 'bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border-rose-500/40');
+        }
+        if (gateModeEl && settings.gate_mode) {
+            gateModeEl.innerText = String(settings.gate_mode).replace('_', ' ').toUpperCase();
+        }
+    }
+
+    async function sendDashQuickRemote(payload) {
+        const msgInput = document.getElementById('dash-emergency-message');
+        const feedback = document.getElementById('dash-remote-feedback');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+        const body = Object.assign({}, payload);
+        if (Object.prototype.hasOwnProperty.call(body, 'emergency_active')) {
+            body.emergency_message = (msgInput?.value || '').trim();
+        }
+
+        try {
+            const res = await fetch('{{ route('admin.settings.quick-remote') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                throw new Error(data.message || 'Gagal memperbarui status remote Kiosk.');
+            }
+
+            if (msgInput && data.settings?.emergency_message) {
+                msgInput.value = data.settings.emergency_message;
+            }
+            syncDashboardEmergencyBadge(data.settings);
+
+            if (typeof BroadcastChannel !== 'undefined') {
+                try {
+                    const ch = new BroadcastChannel('polibatam-kiosk-remote');
+                    ch.postMessage({ settings: data.settings });
+                    ch.close();
+                } catch (e) {}
+            }
+
+            if (feedback) {
+                feedback.classList.remove('hidden');
+                if (Object.prototype.hasOwnProperty.call(body, 'emergency_active')) {
+                    if (data.settings.emergency_active) {
+                        feedback.className = 'text-xs font-semibold px-3.5 py-2 rounded-xl border bg-rose-500/20 border-rose-400/50 text-rose-200';
+                        feedback.innerText = 'Pengumuman darurat AKTIF! Layar Kiosk langsung menampilkan pesan darurat.';
+                    } else {
+                        feedback.className = 'text-xs font-semibold px-3.5 py-2 rounded-xl border bg-emerald-500/20 border-emerald-400/50 text-emerald-200';
+                        feedback.innerText = 'Pengumuman darurat DIMATIKAN.';
+                    }
+                } else {
+                    feedback.className = 'text-xs font-semibold px-3.5 py-2 rounded-xl border bg-cyan-500/20 border-cyan-400/50 text-cyan-200';
+                    feedback.innerText = `Mode gerbang berhasil diubah ke: ${String(data.settings.gate_mode).replace('_', ' ').toUpperCase()}.`;
+                }
+            }
+        } catch (err) {
+            if (feedback) {
+                feedback.classList.remove('hidden');
+                feedback.className = 'text-xs font-semibold px-3.5 py-2 rounded-xl border bg-amber-500/20 border-amber-400/50 text-amber-200';
+                feedback.innerText = err.message || 'Terjadi kesalahan jaringan.';
+            }
+        }
+    }
+
+    setInterval(pollAdminHeartbeatStatus, 15000);
 
     let lastLatestLogId = null;
 
@@ -1585,6 +1856,10 @@
             let statusBadge = '';
             if (log.status === 'Bisa Masuk') {
                 statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>BISA MASUK</span>`;
+            } else if (log.status === 'Ditunda (Tamu/Alumni)') {
+                statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-400/40 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-fuchsia-400"></span>DITUNDA (TAMU)</span>`;
+            } else if (log.status === 'Ditolak (Gerbang Terkunci)') {
+                statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-200 border border-rose-400/40 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>TERKUNCI</span>`;
             } else if (log.status === 'Ditolak (Cooldown)') {
                 statusBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 inline-flex items-center gap-1"><span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>COOLDOWN</span>`;
             } else if (log.status === 'Belum Perpanjang') {

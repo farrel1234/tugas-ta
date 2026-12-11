@@ -2,11 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use Carbon\Carbon;
+use App\Models\KioskHeartbeat;
+use App\Models\KioskSetting;
 use App\Models\User;
 use App\Models\VisitorLog;
-use Illuminate\Http\Request;
+use App\Services\GateSecurityStatsService;
+use App\Services\MembershipExpiryService;
+use App\Services\NimProdiMapper;
+use Carbon\Carbon;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class GateController extends Controller
@@ -16,16 +22,19 @@ class GateController extends Controller
      */
     public function scan(Request $request): JsonResponse
     {
-        // Tangkap kode dari scanner (KTP/QR/RFID)
-        $scannedCode = trim($request->input('kode_scan') ?? '');
+        $scannedCode = trim((string) ($request->input('kode_scan') ?? ''));
 
-        if (empty($scannedCode)) {
+        if ($scannedCode === '') {
             return response()->json([
                 'color'   => 'red',
                 'name'    => 'Tidak Dikenal',
-                'message' => 'Kode Scan Kosong'
+                'prodi'   => null,
+                'message' => 'Kode Scan Kosong',
             ], 400);
         }
+
+        $setting = KioskSetting::current();
+        $gateMode = $setting->gate_mode ?: KioskSetting::GATE_MODE_NORMAL;
 
         // Cari user di database berdasarkan kode kartu (RFID/Barcode) atau NIM
         $user = User::where('kode_kartu', $scannedCode)
@@ -33,64 +42,148 @@ class GateController extends Controller
             ->orWhereRaw('LOWER(kode_kartu) = ?', [strtolower($scannedCode)])
             ->first();
 
+        $prodi = $user
+            ? NimProdiMapper::resolve($user->nim, $user->prodi)
+            : NimProdiMapper::resolve($scannedCode);
+
+        // MODE TERKUNCI (LOCKED): Tolak seluruh tap sementara oleh admin
+        if ($gateMode === KioskSetting::GATE_MODE_LOCKED) {
+            VisitorLog::create([
+                'user_id' => $user?->id,
+                'scanned_code' => $scannedCode,
+                'prodi' => $prodi,
+                'status' => VisitorLog::STATUS_LOCKED,
+            ]);
+
+            return response()->json([
+                'color' => 'red',
+                'name' => $user?->name ?? 'Akses Ditahan',
+                'prodi' => $prodi,
+                'gate_mode' => $gateMode,
+                'message' => 'Gerbang Sedang Dikunci oleh Admin',
+            ]);
+        }
+
+        // MODE EVENT BEBAS MASUK (EVENT_FREE): Terima tap tanpa blokir expired/unregistered
+        if ($gateMode === KioskSetting::GATE_MODE_EVENT_FREE) {
+            VisitorLog::create([
+                'user_id' => $user?->id,
+                'scanned_code' => $scannedCode,
+                'prodi' => $prodi,
+                'status' => VisitorLog::STATUS_VALID,
+            ]);
+
+            $reminder = $user ? MembershipExpiryService::evaluate($user->expired_at) : null;
+
+            return response()->json([
+                'color' => 'green',
+                'name' => $user?->name ?? 'Pengunjung Event',
+                'prodi' => $prodi,
+                'gate_mode' => $gateMode,
+                'message' => 'Mode Event — Silakan Masuk',
+                'expiry_reminder' => ($reminder && ($reminder['should_warn'] ?? false)) ? $reminder : null,
+            ]);
+        }
+
+        // MODE NORMAL:
         // SKENARIO 1: MERAH (Belum Daftar / Data tidak ditemukan)
         if (!$user) {
             VisitorLog::create([
                 'scanned_code' => $scannedCode,
-                'status' => 'Belum Daftar'
+                'prodi' => $prodi,
+                'status' => VisitorLog::STATUS_UNREGISTERED,
             ]);
 
             return response()->json([
-                'color'   => 'red',
-                'name'    => 'Tidak Dikenal',
-                'message' => 'Belum Terdaftar'
+                'color'     => 'red',
+                'name'      => 'Tidak Dikenal',
+                'prodi'     => $prodi,
+                'gate_mode' => $gateMode,
+                'message'   => 'Belum Terdaftar',
             ]);
         }
 
-        // SKENARIO COOLDOWN 30 DETIK (Mencegah oper kartu / tap berulang di gerbang)
-        $kunjunganTerakhir = VisitorLog::where(function ($q) use ($user, $scannedCode) {
+        // SKENARIO COOLDOWN DINAMIS (Mencegah oper kartu / tap berulang di gerbang)
+        $cooldownSeconds = max(0, (int) ($setting->cooldown_seconds ?? 30));
+        if ($cooldownSeconds > 0) {
+            $kunjunganTerakhir = VisitorLog::where(function ($q) use ($user, $scannedCode) {
                 $q->where('user_id', $user->id)
-                  ->orWhere('scanned_code', $scannedCode);
+                    ->orWhere('scanned_code', $scannedCode);
             })
-            ->where('status', 'Bisa Masuk')
-            ->latest('id')
-            ->first();
+                ->where('status', VisitorLog::STATUS_VALID)
+                ->latest('id')
+                ->first();
 
-        if ($kunjunganTerakhir) {
-            $waktuSekarang = Carbon::now();
-            $waktuTerakhirScan = Carbon::parse($kunjunganTerakhir->created_at);
-            $selisihDetik = $waktuTerakhirScan->diffInSeconds($waktuSekarang);
+            if ($kunjunganTerakhir) {
+                $waktuSekarang = Carbon::now();
+                $waktuTerakhirScan = Carbon::parse($kunjunganTerakhir->created_at);
+                $selisihDetik = $waktuTerakhirScan->diffInSeconds($waktuSekarang);
 
-            if ($selisihDetik < 30) {
-                VisitorLog::create([
-                    'user_id' => $user->id,
-                    'scanned_code' => $scannedCode,
-                    'status' => 'Ditolak (Cooldown)'
-                ]);
+                if ($selisihDetik < $cooldownSeconds) {
+                    VisitorLog::create([
+                        'user_id' => $user->id,
+                        'scanned_code' => $scannedCode,
+                        'prodi' => $prodi,
+                        'status' => VisitorLog::STATUS_COOLDOWN,
+                    ]);
 
-                return response()->json([
-                    'color'   => 'orange',
-                    'name'    => $user->name,
-                    'message' => 'Kartu baru saja digunakan. Tunggu 30 detik!'
-                ]);
+                    return response()->json([
+                        'color'     => 'orange',
+                        'name'      => $user->name,
+                        'prodi'     => $prodi,
+                        'gate_mode' => $gateMode,
+                        'message'   => "Kartu baru saja digunakan. Tunggu {$cooldownSeconds} detik!",
+                    ]);
+                }
             }
         }
 
-        // SKENARIO 2: ABU-ABU (Belum Perpanjang / Expired)
-        $sekarang = Carbon::now();
-        $isExpired = $user->expired_at ? $sekarang->greaterThan(Carbon::parse($user->expired_at)) : false;
+        // SKENARIO 2: KEANGGOTAAN DITUNDA (MIS. LULUS / ALUMNI — ARAHKAN MENGISI DAFTAR TAMU)
+        if ($user->is_suspended) {
+            $note = trim((string) ($user->membership_note ?? ''));
+            $isLulusOrAlumni = $note !== '' && (stripos($note, 'LULUS') !== false || stripos($note, 'ALUMNI') !== false);
 
-        if ($isExpired) {
             VisitorLog::create([
                 'user_id' => $user->id,
                 'scanned_code' => $scannedCode,
-                'status' => 'Belum Perpanjang'
+                'prodi' => $prodi,
+                'status' => VisitorLog::STATUS_SUSPENDED,
             ]);
 
             return response()->json([
-                'color'   => 'gray',
-                'name'    => $user->name,
-                'message' => 'Belum Perpanjang'
+                'color'           => 'orange',
+                'status_type'     => 'suspended',
+                'is_suspended'    => true,
+                'membership_note' => $note !== '' ? $note : null,
+                'name'            => $user->name,
+                'prodi'           => $prodi,
+                'gate_mode'       => $gateMode,
+                'message'         => $isLulusOrAlumni
+                    ? 'Anda Sudah Lulus'
+                    : ($note !== '' ? "Keanggotaan Ditunda ({$note})" : 'Keanggotaan Ditunda'),
+                'subtext'         => $isLulusOrAlumni
+                    ? 'Anda sudah lulus / alumni sehingga keanggotaan ditunda. Silakan mengisi daftar tamu.'
+                    : ('Status keanggotaan Anda ditunda' . ($note !== '' ? " ({$note})" : '') . '. Silakan mengisi daftar tamu.'),
+            ]);
+        }
+
+        // SKENARIO 3 & FASE 2: EVALUASI MASA BERLAKU (Expired vs H-7 / H-14 / H-30 vs Aktif)
+        $expiryEval = MembershipExpiryService::evaluate($user->expired_at);
+
+        if ($expiryEval['is_expired']) {
+            VisitorLog::create([
+                'user_id' => $user->id,
+                'scanned_code' => $scannedCode,
+                'prodi' => $prodi,
+                'status' => VisitorLog::STATUS_EXPIRED,
+            ]);
+
+            return response()->json([
+                'color'     => 'gray',
+                'name'      => $user->name,
+                'prodi'     => $prodi,
+                'gate_mode' => $gateMode,
+                'message'   => 'Belum Perpanjang',
             ]);
         }
 
@@ -98,20 +191,25 @@ class GateController extends Controller
         VisitorLog::create([
             'user_id' => $user->id,
             'scanned_code' => $scannedCode,
-            'status' => 'Bisa Masuk'
+            'prodi' => $prodi,
+            'status' => VisitorLog::STATUS_VALID,
         ]);
 
         return response()->json([
-            'color'   => 'green',
-            'name'    => $user->name,
-            'message' => 'Silakan Masuk'
+            'color'           => 'green',
+            'name'            => $user->name,
+            'prodi'           => $prodi,
+            'gate_mode'       => $gateMode,
+            'message'         => 'Silakan Masuk',
+            'expiry_reminder' => $expiryEval['should_warn'] ? $expiryEval : null,
         ]);
     }
 
     /**
      * Mengambil telemetry data trafik gerbang hari ini / histori secara real-time.
+     * Catatan: Log penolakan cooldown dikecualikan dari hitungan kunjungan & dikembalikan terpisah.
      */
-    public function liveTraffic(Request $request): JsonResponse
+    public function liveTraffic(Request $request, GateSecurityStatsService $securityStatsService): JsonResponse
     {
         $dateParam = $request->query('date');
         if ($dateParam) {
@@ -124,58 +222,69 @@ class GateController extends Controller
             $selectedDate = Carbon::today('Asia/Jakarta');
         }
 
+        $setting = KioskSetting::current();
+        $maxTankCapacity = max(1, (int) ($setting->max_tank_capacity ?? 400));
+
         $bisaMasuk = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', 'Bisa Masuk')
+            ->where('status', VisitorLog::STATUS_VALID)
             ->count();
 
         $belumPerpanjang = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', 'Belum Perpanjang')
+            ->where('status', VisitorLog::STATUS_EXPIRED)
             ->count();
 
         $belumDaftar = VisitorLog::whereDate('created_at', $selectedDate)
-            ->where('status', 'Belum Daftar')
+            ->where('status', VisitorLog::STATUS_UNREGISTERED)
             ->count();
 
         $total = $bisaMasuk + $belumPerpanjang + $belumDaftar;
 
-        // Skala: 200 mahasiswa = 50% kapasitas, tanpa batas maksimal kunjungan
-        $capacityPercentage = round(($total / 200) * 50, 1);
+        // Skala kapasitas dinamis berdasarkan pengaturan max_tank_capacity (default 400)
+        $capacityPercentage = round(($total / $maxTankCapacity) * 100, 1);
 
         // Persentase proporsional dari total untuk susunan layer tabung
         $pctBisaMasuk = $total > 0 ? round(($bisaMasuk / $total) * 100, 1) : 0;
         $pctBelumPerpanjang = $total > 0 ? round(($belumPerpanjang / $total) * 100, 1) : 0;
         $pctBelumDaftar = $total > 0 ? round(($belumDaftar / $total) * 100, 1) : 0;
 
-        // Ambil log pengunjung sesuai tanggal yang dipilih untuk terminal console (Live vs Histori)
-        $recentLogs = VisitorLog::with('user:id,name,nim')
+        // Log terminal console (menampilkan semua kejadian termasuk status keamanan gerbang)
+        $recentLogs = VisitorLog::with('user:id,name,nim,prodi')
             ->whereDate('created_at', $selectedDate)
             ->latest('created_at')
             ->take(30)
             ->get()
-            ->map(function ($log) {
+            ->map(function (VisitorLog $log) {
+                $color = match ($log->status) {
+                    VisitorLog::STATUS_VALID => 'green',
+                    VisitorLog::STATUS_EXPIRED => 'gray',
+                    VisitorLog::STATUS_COOLDOWN, VisitorLog::STATUS_COOLDOWN_ALIAS, VisitorLog::STATUS_SUSPENDED => 'orange',
+                    default => 'red',
+                };
+
                 return [
                     'id' => $log->id,
                     'time' => $log->created_at ? $log->created_at->timezone('Asia/Jakarta')->format('H:i:s') : '--:--:--',
                     'date' => $log->created_at ? $log->created_at->timezone('Asia/Jakarta')->format('d/m/Y') : '',
                     'name' => $log->user ? $log->user->name : 'Tidak Dikenal',
                     'nim' => $log->user ? ($log->user->nim ?? '-') : '-',
+                    'prodi' => $log->prodi ?: ($log->user?->prodi ?? NimProdiMapper::resolve($log->user?->nim ?? $log->scanned_code)),
                     'scanned_code' => $log->scanned_code,
                     'status' => $log->status,
-                    'color' => $log->status === 'Bisa Masuk' ? 'green' : ($log->status === 'Belum Perpanjang' ? 'gray' : ($log->status === 'Ditolak (Cooldown)' ? 'orange' : 'red')),
+                    'color' => $color,
                 ];
             });
 
-        // Top 3 Pengunjung Bulan Ini untuk Leaderboard Pahlawan Literasi
+        // Top 3 Pengunjung Bulan Ini (hanya tap valid Bisa Masuk, bebas cooldown)
         $currentMonth = Carbon::now('Asia/Jakarta');
         $topVisitors = VisitorLog::select('user_id', DB::raw('count(*) as total_kunjungan'))
             ->whereNotNull('user_id')
             ->whereMonth('created_at', $currentMonth->month)
             ->whereYear('created_at', $currentMonth->year)
-            ->where('status', 'Bisa Masuk')
+            ->where('status', VisitorLog::STATUS_VALID)
             ->groupBy('user_id')
             ->orderByDesc('total_kunjungan')
             ->take(3)
-            ->with('user:id,name,nim')
+            ->with('user:id,name,nim,prodi')
             ->get()
             ->map(function ($log, $idx) {
                 return [
@@ -183,12 +292,33 @@ class GateController extends Controller
                     'user_id' => $log->user_id,
                     'name' => $log->user ? $log->user->name : 'Mahasiswa',
                     'nim' => $log->user ? ($log->user->nim ?? '-') : '-',
+                    'prodi' => $log->user ? ($log->user->prodi ?? NimProdiMapper::resolve($log->user->nim)) : '-',
                     'total' => (int) $log->total_kunjungan,
                 ];
             });
 
+        // Top 5 Prodi pengunjung sah hari ini untuk rotasi Kiosk
+        $topProdi = VisitorLog::select('prodi', DB::raw('count(*) as total'))
+            ->whereDate('created_at', $selectedDate)
+            ->where('status', VisitorLog::STATUS_VALID)
+            ->whereNotNull('prodi')
+            ->groupBy('prodi')
+            ->orderByDesc('total')
+            ->take(5)
+            ->get()
+            ->map(fn ($row) => [
+                'prodi' => $row->prodi,
+                'total' => (int) $row->total,
+            ])
+            ->values()
+            ->all();
+
+        $securityStats = $securityStatsService->getDailySecurityStats($selectedDate);
+        $suspendedToday = VisitorLog::whereDate('created_at', $selectedDate)->suspendedRejections()->count();
+
         return response()->json([
             'total' => $total,
+            'max_tank_capacity' => $maxTankCapacity,
             'capacity_percentage' => $capacityPercentage,
             'selected_date' => $selectedDate->format('Y-m-d'),
             'formatted_date' => $selectedDate->translatedFormat('d M Y'),
@@ -197,6 +327,7 @@ class GateController extends Controller
                 'bisa_masuk' => $bisaMasuk,
                 'belum_perpanjang' => $belumPerpanjang,
                 'belum_daftar' => $belumDaftar,
+                'ditunda' => $suspendedToday,
             ],
             'status_percentages' => [
                 'bisa_masuk' => $pctBisaMasuk,
@@ -206,6 +337,155 @@ class GateController extends Controller
             'recent_logs' => $recentLogs,
             'month_name' => $currentMonth->translatedFormat('F Y'),
             'top_visitors' => $topVisitors,
+            'top_prodi' => $topProdi,
+            'security_stats' => $securityStats,
+            'settings' => $setting->toPublicPayload(),
+        ]);
+    }
+
+    /**
+     * Menerima heartbeat rutin dari layar TV Kiosk setiap ~20 detik.
+     */
+    public function heartbeat(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'kiosk_key' => ['nullable', 'string', 'max:64'],
+            'client_status' => ['nullable', 'string', 'max:30'],
+            'pending_offline_logs' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'client_info' => ['nullable', 'array'],
+        ]);
+
+        $kioskKey = $validated['kiosk_key'] ?? KioskHeartbeat::MAIN_KIOSK_KEY;
+
+        KioskHeartbeat::updateOrCreate(
+            ['kiosk_key' => $kioskKey],
+            [
+                'last_heartbeat_at' => now(),
+                'client_status' => $validated['client_status'] ?? 'online',
+                'pending_offline_logs' => (int) ($validated['pending_offline_logs'] ?? 0),
+                'client_info' => $validated['client_info'] ?? [],
+            ]
+        );
+
+        return response()->json([
+            'ok' => true,
+            'server_time' => now()->toIso8601String(),
+            'settings' => KioskSetting::current()->toPublicPayload(),
+        ]);
+    }
+
+    /**
+     * Mengirim snapshot ringan anggota (tanpa password/email) & pengaturan untuk cache IndexedDB offline Kiosk.
+     */
+    public function offlineSnapshot(): JsonResponse
+    {
+        $members = User::query()
+            ->where('role', '!=', 'admin')
+            ->select(['id', 'name', 'nim', 'prodi', 'kode_kartu', 'expired_at', 'is_suspended', 'membership_note'])
+            ->get()
+            ->map(function (User $member) {
+                $prodi = NimProdiMapper::resolve($member->nim, $member->prodi);
+                $expiryEval = MembershipExpiryService::evaluateMember($member);
+
+                return [
+                    'id' => $member->id,
+                    'card_id' => $member->kode_kartu ?: ($member->nim ?: ('user_' . $member->id)),
+                    'kode_kartu' => $member->kode_kartu,
+                    'nim' => $member->nim,
+                    'nama' => $member->name,
+                    'prodi' => $prodi,
+                    'status' => $member->is_suspended ? 'suspended' : ($expiryEval['is_expired'] ? 'expired' : 'active'),
+                    'is_suspended' => (bool) $member->is_suspended,
+                    'membership_note' => $member->membership_note,
+                    'expired_at' => $member->expired_at ? Carbon::parse($member->expired_at)->format('Y-m-d') : null,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'ok' => true,
+            'generated_at' => now()->toIso8601String(),
+            'members' => $members,
+            'settings' => KioskSetting::current()->toPublicPayload(),
+        ]);
+    }
+
+    /**
+     * Menyinkronkan antrean log tap offline secara idempotent menggunakan client_event_id unik.
+     */
+    public function syncOfflineLogs(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'logs' => ['required', 'array', 'min:1', 'max:500'],
+            'logs.*.client_event_id' => ['required', 'string', 'max:64'],
+            'logs.*.card_id' => ['required', 'string', 'max:100'],
+            'logs.*.status' => ['required', 'string', 'max:60'],
+            'logs.*.prodi' => ['nullable', 'string', 'max:150'],
+            'logs.*.scanned_at' => ['nullable', 'date'],
+        ]);
+
+        $syncedIds = [];
+        $inserted = 0;
+        $skippedDuplicates = 0;
+
+        foreach ($validated['logs'] as $item) {
+            $eventId = trim((string) $item['client_event_id']);
+            $cardId = trim((string) $item['card_id']);
+            $normalizedStatus = VisitorLog::normalizeStatus($item['status']);
+
+            if (VisitorLog::where('client_event_id', $eventId)->exists()) {
+                $syncedIds[] = $eventId;
+                $skippedDuplicates++;
+                continue;
+            }
+
+            $user = User::where('kode_kartu', $cardId)
+                ->orWhere('nim', $cardId)
+                ->orWhereRaw('LOWER(kode_kartu) = ?', [strtolower($cardId)])
+                ->first();
+
+            $resolvedProdi = $user
+                ? NimProdiMapper::resolve($user->nim, $user->prodi)
+                : NimProdiMapper::resolve($cardId, $item['prodi'] ?? null);
+
+            $scannedAt = !empty($item['scanned_at'])
+                ? Carbon::parse($item['scanned_at'])->timezone('Asia/Jakarta')
+                : Carbon::now('Asia/Jakarta');
+
+            try {
+                DB::transaction(function () use ($user, $cardId, $resolvedProdi, $normalizedStatus, $eventId, $scannedAt) {
+                    $log = new VisitorLog([
+                        'user_id' => $user?->id,
+                        'scanned_code' => $cardId,
+                        'prodi' => $resolvedProdi,
+                        'status' => $normalizedStatus,
+                        'client_event_id' => $eventId,
+                        'is_offline_sync' => true,
+                        'scanned_at' => $scannedAt,
+                    ]);
+                    $log->created_at = $scannedAt;
+                    $log->updated_at = now();
+                    $log->save();
+                });
+
+                $syncedIds[] = $eventId;
+                $inserted++;
+            } catch (QueryException $e) {
+                // Jika terjadi duplikasi client_event_id secara bersamaan (race condition), anggap idempotent sukses
+                if (VisitorLog::where('client_event_id', $eventId)->exists()) {
+                    $syncedIds[] = $eventId;
+                    $skippedDuplicates++;
+                } else {
+                    throw $e;
+                }
+            }
+        }
+
+        return response()->json([
+            'ok' => true,
+            'synced_ids' => $syncedIds,
+            'inserted' => $inserted,
+            'skipped_duplicates' => $skippedDuplicates,
         ]);
     }
 }

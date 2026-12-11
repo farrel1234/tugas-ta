@@ -236,6 +236,17 @@
                     08:00 WIB
                 </div>
 
+                <!-- Indikator Mikro Mode Gerbang (Tampil hanya saat Event / Terkunci) -->
+                <span id="kiosk-gate-mode-badge" class="{{ ($kioskSettings['gate_mode'] ?? 'normal') === 'normal' ? 'hidden' : '' }} text-[10px] font-black uppercase tracking-wider px-2.5 py-1.5 rounded-xl border flex-shrink-0 {{ ($kioskSettings['gate_mode'] ?? 'normal') === 'locked' ? 'bg-rose-500/20 text-rose-300 border-rose-500/40' : 'bg-amber-500/20 text-amber-300 border-amber-500/40' }}">
+                    {{ ($kioskSettings['gate_mode'] ?? 'normal') === 'locked' ? 'GERBANG TERKUNCI' : 'MODE EVENT' }}
+                </span>
+
+                <!-- Indikator Mikro Status Koneksi & Antrean Offline -->
+                <div id="kiosk-connection-badge" class="text-[10px] sm:text-xs font-bold text-emerald-300 bg-blue-900/70 px-2.5 py-2 rounded-xl sm:rounded-2xl border border-emerald-500/40 shadow-inner flex items-center gap-1.5 flex-shrink-0" title="Status Koneksi & Sinkronisasi Gerbang">
+                    <span id="kiosk-conn-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0"></span>
+                    <span id="kiosk-conn-label">Online</span>
+                </div>
+
                 <!-- Akses Cepat ke Admin Panel -->
                 <a href="{{ route('admin.dashboard') }}" title="Masuk ke Panel Admin" class="text-[10px] sm:text-xs text-blue-200 hover:text-cyan-300 bg-blue-900/70 hover:bg-blue-900 px-3 py-2 rounded-xl sm:rounded-2xl border border-blue-500/30 shadow-inner flex items-center gap-1.5 transition flex-shrink-0 cursor-pointer">
                     <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -251,15 +262,17 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z"/>
                 </svg>
             </div>
-            <!-- Area Teks Berjalan -->
+            <!-- Area Teks Berjalan Dinamis -->
             <div class="flex-1 overflow-hidden relative h-full flex items-center">
+                @php
+                    $tickerFormatted = collect($kioskSettings['ticker_messages'] ?? [
+                        'Selamat datang di UPA Perpustakaan Politeknik Negeri Batam.',
+                        'Silakan tap KTP/KTM Anda pada Gate Scanner sebelum memasuki area perpustakaan.',
+                    ])->implode(' &nbsp;✦&nbsp; ');
+                @endphp
                 <div class="flex w-max animate-marquee text-cyan-200 font-semibold tracking-wide text-xs sm:text-sm">
-                    <div class="px-8 whitespace-nowrap">
-                        Selamat datang di UPA Perpustakaan Politeknik Negeri Batam. &nbsp;✦&nbsp; Silakan tap KTP/KTM Anda pada Gate Scanner sebelum memasuki area perpustakaan. &nbsp;✦&nbsp; <span class="text-white font-bold">Jam Layanan:</span> Senin - Kamis (08.00 - 22.00 WIB) &amp; Jumat (09.00 - 22.00 WIB). &nbsp;✦&nbsp; <span class="text-white font-bold">INFO JEDA LAYANAN (Shift/Sholat):</span> Pukul 17.00 - 18.30 WIB (Setiap Hari) &amp; 11.30 - 13.30 WIB (Khusus Jumat). &nbsp;✦&nbsp; <span class="text-white font-bold">INFO AKSES GATE:</span> Mohon keluarkan kartu KTP/KTM dari dompet sebelum di-tap pada scanner untuk menghindari bentrok sensor pembacaan ganda. Jika pemindaian gagal, silakan melapor ke meja administrasi.
-                    </div>
-                    <div class="px-8 whitespace-nowrap" aria-hidden="true">
-                        Selamat datang di UPA Perpustakaan Politeknik Negeri Batam. &nbsp;✦&nbsp; Silakan tap KTP/KTM Anda pada Gate Scanner sebelum memasuki area perpustakaan. &nbsp;✦&nbsp; <span class="text-white font-bold">Jam Layanan:</span> Senin - Kamis (08.00 - 22.00 WIB) &amp; Jumat (09.00 - 22.00 WIB). &nbsp;✦&nbsp; <span class="text-white font-bold">INFO JEDA LAYANAN (Shift/Sholat):</span> Pukul 17.00 - 18.30 WIB (Setiap Hari) &amp; 11.30 - 13.30 WIB (Khusus Jumat). &nbsp;✦&nbsp; <span class="text-white font-bold">INFO AKSES GATE:</span> Mohon keluarkan kartu KTP/KTM dari dompet sebelum di-tap pada scanner untuk menghindari bentrok sensor pembacaan ganda. Jika pemindaian gagal, silakan melapor ke meja administrasi.
-                    </div>
+                    <div id="kiosk-ticker-track-1" class="px-8 whitespace-nowrap">{!! $tickerFormatted !!}</div>
+                    <div id="kiosk-ticker-track-2" class="px-8 whitespace-nowrap" aria-hidden="true">{!! $tickerFormatted !!}</div>
                 </div>
             </div>
         </div>
@@ -580,10 +593,81 @@
                     </div>
                 </div>
 
+                <!-- Widget 3 dalam Rotasi Panel Kanan: Top Prodi & Pahlawan Literasi -->
+                <div id="widgetTopProdi" class="dynamic-kiosk-widget p-3 sm:p-4 flex flex-col justify-between h-full min-h-0 overflow-hidden">
+                    <div class="w-full flex items-center justify-between border-b border-cyan-500/30 pb-2 flex-shrink-0">
+                        <div class="flex items-center gap-2 sm:gap-2.5">
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-500 to-indigo-500 flex items-center justify-center text-white shadow-[0_0_15px_rgba(6,182,212,0.4)] flex-shrink-0">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
+                                </svg>
+                            </div>
+                            <div>
+                                <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider text-cyan-200 leading-tight">
+                                    Top Prodi Hari Ini
+                                </h3>
+                                <span class="text-[8px] sm:text-[9px] text-cyan-300/70 font-medium block">Statistik Program Studi &amp; Pahlawan Literasi</span>
+                            </div>
+                        </div>
+                        <span class="text-[9px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                            Prodi Aktif
+                        </span>
+                    </div>
+
+                    <div class="flex-1 w-full flex flex-col gap-2.5 my-2 min-h-0 overflow-hidden justify-between">
+                        <!-- Top Prodi List -->
+                        <div class="bg-blue-800/60 border border-cyan-500/30 rounded-xl p-2.5 flex-1 flex flex-col min-h-0 overflow-hidden">
+                            <h4 class="text-[9px] sm:text-[10px] font-bold text-cyan-200 uppercase tracking-widest mb-2 border-b border-cyan-500/20 pb-1 flex items-center justify-between">
+                                <span>Top Program Studi</span>
+                                <span class="text-[8px] text-cyan-300/70 font-mono">Valid Tap</span>
+                            </h4>
+                            <div id="box-top-prodi" class="flex-1 flex flex-col justify-center gap-1.5 min-h-0">
+                                @forelse($topProdi ?? [] as $idx => $p)
+                                    <div class="flex items-center justify-between bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-cyan-500/20 gap-2">
+                                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                                            <span class="w-4 h-4 rounded flex items-center justify-center font-bold text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono flex-shrink-0">{{ $idx + 1 }}</span>
+                                            <span class="text-[10px] sm:text-xs font-semibold text-white truncate" title="{{ $p['prodi'] }}">{{ $p['prodi'] }}</span>
+                                        </div>
+                                        <span class="font-black text-xs text-cyan-300 font-mono flex-shrink-0">{{ $p['total'] }} <span class="text-[8px] text-slate-400 font-normal">Kunj.</span></span>
+                                    </div>
+                                @empty
+                                    <div class="text-xs text-slate-400 text-center py-2">Belum ada kunjungan prodi hari ini</div>
+                                @endforelse
+                            </div>
+                        </div>
+
+                        <!-- Ringkasan Pahlawan Literasi Bulan Ini -->
+                        <div class="bg-indigo-950/60 border border-amber-400/30 rounded-xl p-2.5 flex-shrink-0">
+                            <h4 class="text-[9px] sm:text-[10px] font-bold text-amber-300 uppercase tracking-widest mb-1.5 flex items-center justify-between">
+                                <span>🏆 Pahlawan Literasi Bulan Ini</span>
+                            </h4>
+                            <div id="box-top-visitors" class="space-y-1">
+                                @forelse($topVisitors ?? [] as $tv)
+                                    <div class="flex items-center justify-between text-[10px] sm:text-xs bg-slate-900/50 rounded-lg px-2 py-1 border border-amber-400/20 gap-2">
+                                        <span class="font-semibold text-white truncate">{{ $tv['rank'] }}. {{ $tv['name'] }} <span class="text-blue-300/70 font-mono text-[9px]">({{ $tv['nim'] }})</span></span>
+                                        <span class="font-black text-amber-300 font-mono flex-shrink-0">{{ $tv['total'] }}x</span>
+                                    </div>
+                                @empty
+                                    <div class="text-[10px] text-slate-400 text-center py-1">Belum ada data kunjungan bulan ini</div>
+                                @endforelse
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="w-full border-t border-cyan-500/30 pt-1.5 flex items-center justify-between gap-2 flex-shrink-0 mt-1">
+                        <div class="flex items-center gap-1.5 text-[8px] sm:text-[9px] text-cyan-200/80">
+                            <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse flex-shrink-0"></span>
+                            <span class="font-medium truncate">Statistik prodi diperbarui otomatis dari kunjungan valid.</span>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Floating Carousel Mini Navigator Dots -->
                 <div class="absolute bottom-2 right-3 sm:right-4 z-20 flex items-center gap-1.5 bg-blue-800/75 px-2 py-1 rounded-full border border-blue-500/30 backdrop-blur-md shadow-lg">
                     <button id="dot-widget-tank" type="button" class="w-2 h-2 rounded-full transition-all duration-300 bg-cyan-400 ring-2 ring-cyan-400/40 cursor-pointer" title="Traffic Tank Silinder"></button>
-                    <button id="dot-widget-leaderboard" type="button" class="w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-amber-400 cursor-pointer" title="Leaderboard Kunjungan"></button>
+                    <button id="dot-widget-leaderboard" type="button" class="w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-amber-400 cursor-pointer" title="Statistik Pemustaka"></button>
+                    <button id="dot-widget-prodi" type="button" class="w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-cyan-400 cursor-pointer" title="Top Prodi & Pahlawan Literasi"></button>
                 </div>
 
             </section>
@@ -646,14 +730,18 @@
                         Silakan Masuk
                     </h2>
 
-                    <!-- Nama Pengunjung -->
+                    <!-- Nama Pengunjung & Prodi -->
                     <div class="bg-black/40 border border-white/10 rounded-2xl py-3 px-4 my-4 backdrop-blur-sm">
                         <span class="text-[9px] sm:text-[10px] uppercase font-bold tracking-widest text-slate-300 block mb-0.5">Nama Pengunjung</span>
                         <p id="popupNama" class="text-lg sm:text-2xl font-black text-white truncate">
                             Ahmad Farhan
                         </p>
+                        <p id="popupProdi" class="hidden text-xs sm:text-sm font-bold text-cyan-300 mt-1 truncate"></p>
                         <span id="popupKode" class="text-[10px] text-slate-400 font-mono block mt-0.5"></span>
                     </div>
+
+                    <!-- Badge Pengingat Masa Berlaku (H-30 / H-14 / H-7) -->
+                    <div id="popupExpiryReminder" class="hidden mb-3 px-3.5 py-2 rounded-xl border text-xs font-bold leading-snug"></div>
 
                     <p id="popupSubtext" class="text-xs sm:text-sm font-medium text-slate-200/90 leading-relaxed mb-4">
                         Pintu gerbang otomatis dibuka. Selamat datang di perpustakaan.
@@ -667,12 +755,26 @@
             </div>
         </div>
 
+        <!-- Overlay Pengumuman Darurat Instan (Remote Control Admin) -->
+        <div id="kiosk-emergency-overlay"
+             style="display: {{ ($kioskSettings['emergency_active'] ?? false) ? 'flex' : 'none' }};"
+             class="fixed inset-0 z-50 flex items-center justify-center bg-rose-950/90 backdrop-blur-md p-6">
+            <div class="max-w-2xl w-full bg-[#24060d] border-2 border-rose-400 rounded-3xl p-8 text-center shadow-[0_0_60px_rgba(244,63,94,0.5)]">
+                <div class="w-16 h-16 mx-auto mb-4 rounded-full bg-rose-500/20 border-2 border-rose-400 flex items-center justify-center text-rose-300 animate-pulse">
+                    <svg class="w-9 h-9" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <span class="inline-block px-4 py-1 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-xs font-black uppercase tracking-widest mb-3">Pengumuman Darurat Perpustakaan</span>
+                <p id="kiosk-emergency-text" class="text-2xl sm:text-3xl font-black text-white leading-snug">{{ ($kioskSettings['emergency_active'] ?? false) ? ($kioskSettings['emergency_message'] ?: \App\Models\KioskSetting::DEFAULT_EMERGENCY_MESSAGE) : '' }}</p>
+            </div>
+        </div>
+
         </div>
     </div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
+<script src="{{ asset('js/gate-offline-resilience.js') }}"></script>
 <script>
     function updateClock() {
         const now = new Date();
@@ -880,7 +982,37 @@
         // Update konten teks
         popupNama.innerText = data.name || 'Tidak Dikenal';
         popupPesan.innerText = data.message || 'Status Tidak Diketahui';
-        popupKode.innerText = rawCode ? `ID Kartu: ${rawCode}` : '';
+        popupKode.innerText = rawCode ? `ID Kartu: ${rawCode}${data.offline ? ' (Mode Offline)' : ''}` : '';
+
+        const popupProdi = document.getElementById('popupProdi');
+        if (popupProdi) {
+            if (data.prodi) {
+                popupProdi.innerText = data.prodi;
+                popupProdi.classList.remove('hidden');
+            } else {
+                popupProdi.innerText = '';
+                popupProdi.classList.add('hidden');
+            }
+        }
+
+        const popupExpiryReminder = document.getElementById('popupExpiryReminder');
+        if (popupExpiryReminder) {
+            const rem = data.expiry_reminder;
+            if (data.color === 'green' && rem && rem.should_warn && rem.message) {
+                if (rem.level === 'danger') {
+                    popupExpiryReminder.className = 'mb-3 px-3.5 py-2 rounded-xl border text-xs font-bold leading-snug bg-rose-500/20 text-rose-200 border-rose-400/50';
+                } else if (rem.level === 'warning') {
+                    popupExpiryReminder.className = 'mb-3 px-3.5 py-2 rounded-xl border text-xs font-bold leading-snug bg-amber-500/20 text-amber-200 border-amber-400/50';
+                } else {
+                    popupExpiryReminder.className = 'mb-3 px-3.5 py-2 rounded-xl border text-xs font-bold leading-snug bg-sky-500/20 text-sky-200 border-sky-400/50';
+                }
+                popupExpiryReminder.innerText = `[${rem.badge_label}] ${rem.message}`;
+                popupExpiryReminder.classList.remove('hidden');
+            } else {
+                popupExpiryReminder.innerText = '';
+                popupExpiryReminder.classList.add('hidden');
+            }
+        }
 
         if (data.color === 'green') {
             // SKENARIO HIJAU: Bisa Masuk (Aktif)
@@ -894,6 +1026,19 @@
             popupPesan.className = 'text-2xl sm:text-3xl font-black tracking-tight mb-2 uppercase text-emerald-300';
             popupSubtext.innerText = 'Pintu gerbang otomatis dibuka. Selamat datang di perpustakaan!';
             popupCountdown.className = 'h-full w-full rounded-full bg-emerald-400';
+
+        } else if (data.status_type === 'suspended' || data.is_suspended) {
+            // SKENARIO DITUNDA (LULUS / ALUMNI -> ARAHKAN MENGISI DAFTAR TAMU)
+            popupCard.className = 'w-full rounded-3xl p-6 sm:p-8 text-center shadow-2xl border-2 relative overflow-hidden bg-[#26112d]/95 border-fuchsia-400 shadow-[0_0_40px_rgba(217,70,239,0.3)]';
+            popupGlow.className = 'absolute -top-20 -left-20 w-44 h-44 rounded-full blur-2xl opacity-40 pointer-events-none bg-fuchsia-500';
+            popupIconContainer.className = 'w-20 h-20 sm:w-24 sm:h-24 mx-auto rounded-full flex items-center justify-center mb-4 border-2 shadow-xl bg-fuchsia-500/20 border-fuchsia-400 text-fuchsia-300';
+            if (iconOrange) iconOrange.classList.remove('hidden');
+
+            popupBadge.className = 'text-[10px] sm:text-xs font-black uppercase tracking-widest px-4 py-1 rounded-full border shadow-sm bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/50';
+            popupBadge.innerText = 'KEANGGOTAAN DITUNDA';
+            popupPesan.className = 'text-2xl sm:text-3xl font-black tracking-tight mb-2 uppercase text-fuchsia-300';
+            popupSubtext.innerText = data.subtext || 'Anda sudah lulus / alumni sehingga keanggotaan ditunda. Silakan mengisi daftar tamu.';
+            popupCountdown.className = 'h-full w-full rounded-full bg-fuchsia-400';
 
         } else if (data.color === 'orange') {
             // SKENARIO ORANGE: Jeda Akses / Cooldown 30 Detik
@@ -931,7 +1076,9 @@
             popupBadge.className = 'text-[10px] sm:text-xs font-black uppercase tracking-widest px-4 py-1 rounded-full border shadow-sm bg-rose-500/20 text-rose-300 border-rose-500/40';
             popupBadge.innerText = 'AKSES DITOLAK';
             popupPesan.className = 'text-2xl sm:text-3xl font-black tracking-tight mb-2 uppercase text-rose-400';
-            popupSubtext.innerText = 'Kartu belum terdaftar dalam sistem perpustakaan. Silakan hubungi petugas di meja depan.';
+            popupSubtext.innerText = data.subtext || (data.gate_mode === 'locked'
+                ? 'Gerbang sedang dikunci sementara oleh Admin perpustakaan. Silakan hubungi petugas.'
+                : 'Kartu belum terdaftar dalam sistem perpustakaan. Silakan hubungi petugas di meja depan.');
             popupCountdown.className = 'h-full w-full rounded-full bg-rose-500';
         }
 
@@ -959,17 +1106,72 @@
         }, 3000);
     }
 
-    // Eksekusi Scan ke Backend
+    // Eksekusi Scan ke Backend (Dengan Fallback Offline-First IndexedDB)
+    let currentOfflineTankSnapshot = @json($trafficData ?? null) || { total: 0, max_tank_capacity: 400, status_counts: { bisa_masuk: 0, belum_perpanjang: 0, belum_daftar: 0 } };
+
+    function applyOptimisticOfflineScanToTank(scanResult) {
+        if (!scanResult || scanResult.color === 'orange' || scanResult.message === 'Gerbang Sedang Dikunci oleh Admin') return;
+        const counts = Object.assign({ bisa_masuk: 0, belum_perpanjang: 0, belum_daftar: 0 }, currentOfflineTankSnapshot.status_counts || {});
+        if (scanResult.color === 'green') counts.bisa_masuk += 1;
+        else if (scanResult.color === 'gray') counts.belum_perpanjang += 1;
+        else counts.belum_daftar += 1;
+
+        const total = counts.bisa_masuk + counts.belum_perpanjang + counts.belum_daftar;
+        const maxCap = Math.max(1, Number(currentOfflineTankSnapshot.max_tank_capacity || 400));
+        const capacityPct = Math.round((total / maxCap) * 1000) / 10;
+
+        const optimisticPayload = {
+            total,
+            max_tank_capacity: maxCap,
+            capacity_percentage: capacityPct,
+            status_counts: counts,
+            status_percentages: {
+                bisa_masuk: total > 0 ? Math.round((counts.bisa_masuk / total) * 1000) / 10 : 0,
+                belum_perpanjang: total > 0 ? Math.round((counts.belum_perpanjang / total) * 1000) / 10 : 0,
+                belum_daftar: total > 0 ? Math.round((counts.belum_daftar / total) * 1000) / 10 : 0,
+            },
+        };
+        currentOfflineTankSnapshot = optimisticPayload;
+        updateTrafficTank(optimisticPayload);
+    }
+
+    async function runOfflineScanFallback(cleanCode) {
+        if (!window.GateOfflineResilience) {
+            showAccessPopup({ color: 'red', name: 'Gangguan Jaringan', message: 'Gagal Scan' }, cleanCode);
+            return;
+        }
+        try {
+            const offlineData = await window.GateOfflineResilience.processOfflineScan(cleanCode);
+            if (offlineData) {
+                showAccessPopup(offlineData, cleanCode);
+                applyOptimisticOfflineScanToTank(offlineData);
+            }
+        } catch (err) {
+            console.error('Offline fallback error:', err);
+            showAccessPopup({ color: 'red', name: 'Gangguan Jaringan', message: 'Gagal Scan' }, cleanCode);
+        }
+    }
+
     function handleScan(kodeDariScanner) {
         if (!kodeDariScanner || !kodeDariScanner.trim()) return;
 
         const cleanCode = kodeDariScanner.trim();
 
-        // Batalkan request fetch sebelumnya jika masih berjalan
+        // Jika browser sudah offline, langsung pakai Validasi Lokal IndexedDB
+        if (!navigator.onLine) {
+            runOfflineScanFallback(cleanCode);
+            return;
+        }
+
+        // Batalkan request fetch sebelumnya jika masih berjalan (supersede oleh tap baru)
         if (scanAbortController) {
-            scanAbortController.abort();
+            scanAbortController.abort('superseded');
         }
         scanAbortController = new AbortController();
+        const localController = scanAbortController;
+        const timeoutTimer = setTimeout(() => {
+            try { localController.abort('timeout'); } catch (e) {}
+        }, 3000);
 
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -981,9 +1183,10 @@
                 'X-CSRF-TOKEN': csrfToken
             },
             body: JSON.stringify({ kode_scan: cleanCode }),
-            signal: scanAbortController.signal
+            signal: localController.signal
         })
         .then(response => {
+            clearTimeout(timeoutTimer);
             if (!response.ok && response.status !== 400) {
                 throw new Error('Gagal menghubungi server');
             }
@@ -991,18 +1194,16 @@
         })
         .then(data => {
             showAccessPopup(data, cleanCode);
-            // Refresh data tangki segera setelah scan berhasil tercatat
             setTimeout(fetchKioskLiveTraffic, 400);
             setTimeout(fetchKioskDemographics, 500);
         })
         .catch(err => {
-            if (err.name === 'AbortError') return;
-            console.error('Scan error:', err);
-            showAccessPopup({
-                color: 'red',
-                name: 'Gangguan Jaringan',
-                message: 'Gagal Scan'
-            }, cleanCode);
+            clearTimeout(timeoutTimer);
+            if (localController.signal.aborted && localController.signal.reason === 'superseded') {
+                return;
+            }
+            console.warn('Scan online gagal/timeout, beralih ke Offline Mode:', err);
+            runOfflineScanFallback(cleanCode);
         });
     }
 
@@ -1145,20 +1346,137 @@
     }
 
     function fetchKioskLiveTraffic() {
+        if (!navigator.onLine) return;
         fetch('/api/live-traffic', {
-            headers: { 'Accept': 'application/json' }
+            cache: 'no-store',
+            headers: { 'Accept': 'application/json', 'Cache-Control': 'no-cache' }
         })
         .then(res => {
             if (!res.ok) throw new Error('Status ' + res.status);
             return res.json();
         })
         .then(data => {
+            currentOfflineTankSnapshot = data;
             updateTrafficTank(data);
-            
+            updateTopProdiWidget(data);
+            if (data.settings) {
+                applyDynamicKioskSettings(data.settings);
+                if (window.GateOfflineResilience) {
+                    window.GateOfflineResilience.updateSettingsFromServer(data.settings);
+                }
+            }
         })
         .catch(err => {
             console.warn('Gagal sinkronisasi live traffic kiosk:', err);
         });
+    }
+
+    let lastTickerSignature = null;
+    const INITIAL_REFRESH_TOKEN = @json($kioskSettings['force_refresh_token'] ?? null);
+    try {
+        if (INITIAL_REFRESH_TOKEN && !localStorage.getItem('kiosk_force_refresh_token')) {
+            localStorage.setItem('kiosk_force_refresh_token', INITIAL_REFRESH_TOKEN);
+        }
+    } catch (e) {}
+
+    function escapeKioskHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function applyDynamicKioskSettings(settings) {
+        if (!settings) return;
+
+        // 1. Update Super Loop Ticker jika kontennya berubah
+        if (Array.isArray(settings.ticker_messages) && settings.ticker_messages.length > 0) {
+            const sig = settings.ticker_messages.join('||');
+            if (sig !== lastTickerSignature) {
+                lastTickerSignature = sig;
+                const html = settings.ticker_messages.map(escapeKioskHtml).join(' &nbsp;✦&nbsp; ');
+                const t1 = document.getElementById('kiosk-ticker-track-1');
+                const t2 = document.getElementById('kiosk-ticker-track-2');
+                if (t1) t1.innerHTML = html;
+                if (t2) t2.innerHTML = html;
+            }
+        }
+
+        // 2. Update Indikator Mode Gerbang di Header
+        const gateBadge = document.getElementById('kiosk-gate-mode-badge');
+        if (gateBadge) {
+            if (settings.gate_mode === 'locked') {
+                gateBadge.innerText = 'GERBANG TERKUNCI';
+                gateBadge.className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1.5 rounded-xl border flex-shrink-0 bg-rose-500/20 text-rose-300 border-rose-500/40';
+            } else if (settings.gate_mode === 'event_free') {
+                gateBadge.innerText = 'MODE EVENT';
+                gateBadge.className = 'text-[10px] font-black uppercase tracking-wider px-2.5 py-1.5 rounded-xl border flex-shrink-0 bg-amber-500/20 text-amber-300 border-amber-500/40';
+            } else {
+                gateBadge.classList.add('hidden');
+            }
+        }
+
+        // 3. Update Pengumuman Darurat Overlay
+        const emergencyOverlay = document.getElementById('kiosk-emergency-overlay');
+        const emergencyText = document.getElementById('kiosk-emergency-text');
+        if (emergencyOverlay && emergencyText) {
+            if (settings.emergency_active) {
+                emergencyText.innerText = (settings.emergency_message && String(settings.emergency_message).trim() !== '')
+                    ? settings.emergency_message
+                    : 'Perhatian: Layanan perpustakaan sedang ditangguhkan sementara. Harap mengikuti arahan petugas.';
+                emergencyOverlay.classList.remove('hidden');
+                emergencyOverlay.style.display = 'flex';
+            } else {
+                emergencyOverlay.style.display = 'none';
+                emergencyOverlay.classList.add('hidden');
+            }
+        }
+
+        // 4. Remote Refresh Satu Kali (hindari infinite reload loop via localStorage)
+        if (settings.force_refresh_token) {
+            try {
+                const seenToken = localStorage.getItem('kiosk_force_refresh_token');
+                if (seenToken !== settings.force_refresh_token) {
+                    localStorage.setItem('kiosk_force_refresh_token', settings.force_refresh_token);
+                    window.location.reload();
+                }
+            } catch (e) {}
+        }
+    }
+
+    function updateTopProdiWidget(data) {
+        const boxProdi = document.getElementById('box-top-prodi');
+        if (boxProdi && Array.isArray(data.top_prodi)) {
+            if (data.top_prodi.length === 0) {
+                boxProdi.innerHTML = '<div class="text-xs text-slate-400 text-center py-2">Belum ada kunjungan prodi hari ini</div>';
+            } else {
+                boxProdi.innerHTML = data.top_prodi.map((p, idx) => `
+                    <div class="flex items-center justify-between bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-cyan-500/20 gap-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <span class="w-4 h-4 rounded flex items-center justify-center font-bold text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono flex-shrink-0">${idx + 1}</span>
+                            <span class="text-[10px] sm:text-xs font-semibold text-white truncate" title="${escapeKioskHtml(p.prodi)}">${escapeKioskHtml(p.prodi)}</span>
+                        </div>
+                        <span class="font-black text-xs text-cyan-300 font-mono flex-shrink-0">${p.total} <span class="text-[8px] text-slate-400 font-normal">Kunj.</span></span>
+                    </div>
+                `).join('');
+            }
+        }
+
+        const boxTopVisitors = document.getElementById('box-top-visitors');
+        if (boxTopVisitors && Array.isArray(data.top_visitors)) {
+            if (data.top_visitors.length === 0) {
+                boxTopVisitors.innerHTML = '<div class="text-[10px] text-slate-400 text-center py-1">Belum ada data kunjungan bulan ini</div>';
+            } else {
+                boxTopVisitors.innerHTML = data.top_visitors.map(tv => `
+                    <div class="flex items-center justify-between text-[10px] sm:text-xs bg-slate-900/50 rounded-lg px-2 py-1 border border-amber-400/20 gap-2">
+                        <span class="font-semibold text-white truncate">${tv.rank}. ${escapeKioskHtml(tv.name)} <span class="text-blue-300/70 font-mono text-[9px]">(${escapeKioskHtml(tv.nim)})</span></span>
+                        <span class="font-black text-amber-300 font-mono flex-shrink-0">${tv.total}x</span>
+                    </div>
+                `).join('');
+            }
+        }
     }
 
     let kioskCarouselTimer = null;
@@ -1288,29 +1606,30 @@
     function switchKioskWidget(targetName) {
         const widgetTank = document.getElementById('widgetTank');
         const widgetLeaderboard = document.getElementById('widgetLeaderboard');
+        const widgetTopProdi = document.getElementById('widgetTopProdi');
         const dotTank = document.getElementById('dot-widget-tank');
         const dotLeaderboard = document.getElementById('dot-widget-leaderboard');
+        const dotProdi = document.getElementById('dot-widget-prodi');
 
         if (!widgetTank || !widgetLeaderboard) return;
 
+        widgetTank.classList.remove('active');
+        widgetLeaderboard.classList.remove('active');
+        if (widgetTopProdi) widgetTopProdi.classList.remove('active');
+
+        if (dotTank) dotTank.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-cyan-400 cursor-pointer';
+        if (dotLeaderboard) dotLeaderboard.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-amber-400 cursor-pointer';
+        if (dotProdi) dotProdi.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-cyan-400 cursor-pointer';
+
         if (targetName === 'leaderboard') {
-            widgetTank.classList.remove('active');
             widgetLeaderboard.classList.add('active');
-            if (dotTank) {
-                dotTank.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-cyan-400 cursor-pointer';
-            }
-            if (dotLeaderboard) {
-                dotLeaderboard.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-amber-400 ring-2 ring-amber-400/40 cursor-pointer';
-            }
+            if (dotLeaderboard) dotLeaderboard.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-amber-400 ring-2 ring-amber-400/40 cursor-pointer';
+        } else if (targetName === 'prodi' && widgetTopProdi) {
+            widgetTopProdi.classList.add('active');
+            if (dotProdi) dotProdi.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-cyan-400 ring-2 ring-cyan-400/40 cursor-pointer';
         } else {
-            widgetLeaderboard.classList.remove('active');
             widgetTank.classList.add('active');
-            if (dotTank) {
-                dotTank.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-cyan-400 ring-2 ring-cyan-400/40 cursor-pointer';
-            }
-            if (dotLeaderboard) {
-                dotLeaderboard.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-slate-500 hover:bg-amber-400 cursor-pointer';
-            }
+            if (dotTank) dotTank.className = 'w-2 h-2 rounded-full transition-all duration-300 bg-cyan-400 ring-2 ring-cyan-400/40 cursor-pointer';
         }
     }
 
@@ -1318,8 +1637,11 @@
         if (kioskCarouselTimer) clearInterval(kioskCarouselTimer);
         kioskCarouselTimer = setInterval(() => {
             const widgetTank = document.getElementById('widgetTank');
+            const widgetLeaderboard = document.getElementById('widgetLeaderboard');
             if (widgetTank && widgetTank.classList.contains('active')) {
                 switchKioskWidget('leaderboard');
+            } else if (widgetLeaderboard && widgetLeaderboard.classList.contains('active')) {
+                switchKioskWidget('prodi');
             } else {
                 switchKioskWidget('tank');
             }
@@ -1328,6 +1650,7 @@
 
     const dotWidgetTank = document.getElementById('dot-widget-tank');
     const dotWidgetLeaderboard = document.getElementById('dot-widget-leaderboard');
+    const dotWidgetProdi = document.getElementById('dot-widget-prodi');
 
     if (dotWidgetTank) {
         dotWidgetTank.addEventListener('click', () => {
@@ -1343,14 +1666,132 @@
         });
     }
 
+    if (dotWidgetProdi) {
+        dotWidgetProdi.addEventListener('click', () => {
+            switchKioskWidget('prodi');
+            startKioskCarousel();
+        });
+    }
+
     // Mulai timer rotasi carousel otomatis (setiap 3 menit / 180.000 ms)
     startKioskCarousel();
 
-    // Polling background setiap 3 detik di Kiosk
+    // Update Indikator Mikro Koneksi Kiosk di Header
+    function renderConnectionMicroBadge({ mode, pending }) {
+        const badge = document.getElementById('kiosk-connection-badge');
+        const dot = document.getElementById('kiosk-conn-dot');
+        const label = document.getElementById('kiosk-conn-label');
+        if (!badge || !dot || !label) return;
+
+        if (mode === 'syncing') {
+            badge.className = 'text-[10px] sm:text-xs font-bold text-cyan-300 bg-blue-900/70 px-2.5 py-2 rounded-xl sm:rounded-2xl border border-cyan-500/40 shadow-inner flex items-center gap-1.5 flex-shrink-0';
+            dot.className = 'w-2 h-2 rounded-full bg-cyan-400 animate-ping flex-shrink-0';
+            label.innerText = 'Syncing...';
+        } else if (mode === 'offline') {
+            badge.className = 'text-[10px] sm:text-xs font-bold text-amber-300 bg-amber-950/70 px-2.5 py-2 rounded-xl sm:rounded-2xl border border-amber-500/50 shadow-inner flex items-center gap-1.5 flex-shrink-0';
+            dot.className = 'w-2 h-2 rounded-full bg-amber-400 flex-shrink-0';
+            label.innerText = pending > 0 ? `Offline (${pending} antrean)` : 'Offline';
+        } else {
+            badge.className = 'text-[10px] sm:text-xs font-bold text-emerald-300 bg-blue-900/70 px-2.5 py-2 rounded-xl sm:rounded-2xl border border-emerald-500/40 shadow-inner flex items-center gap-1.5 flex-shrink-0';
+            dot.className = 'w-2 h-2 rounded-full bg-emerald-400 animate-pulse flex-shrink-0';
+            label.innerText = pending > 0 ? `Online (${pending} antrean)` : 'Online';
+        }
+    }
+
+    async function sendKioskHeartbeat() {
+        if (!navigator.onLine) return;
+        let pendingCount = 0;
+        if (window.GateOfflineResilience) {
+            pendingCount = await window.GateOfflineResilience.getPendingCount();
+        }
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        fetch('/api/kiosk/heartbeat', {
+            method: 'POST',
+            cache: 'no-store',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Cache-Control': 'no-cache',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({
+                kiosk_key: 'main-kiosk',
+                client_status: navigator.onLine ? 'online' : 'offline',
+                pending_offline_logs: pendingCount,
+                client_info: {
+                    viewport: `${window.innerWidth}x${window.innerHeight}`,
+                    user_agent: navigator.userAgent.slice(0, 120)
+                }
+            })
+        })
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (data && data.settings) {
+                applyDynamicKioskSettings(data.settings);
+                if (window.GateOfflineResilience) {
+                    window.GateOfflineResilience.updateSettingsFromServer(data.settings);
+                }
+            }
+        })
+        .catch(() => {});
+    }
+
+    // Inisialisasi Offline-First IndexedDB + Auto-Sync
+    if (window.GateOfflineResilience) {
+        window.GateOfflineResilience.init({
+            onStatusChange: renderConnectionMicroBadge,
+            onSettingsUpdated: applyDynamicKioskSettings,
+            onSynced: () => {
+                fetchKioskLiveTraffic();
+                fetchKioskDemographics();
+            }
+        });
+    }
+
+    // Polling tunggal tanpa duplikasi / memory leak
     fetchKioskLiveTraffic();
-    setInterval(fetchKioskLiveTraffic, 3000);
     fetchKioskDemographics();
-    setInterval(fetchKioskDemographics, 10000);
+    sendKioskHeartbeat();
+
+    const kioskTrafficTimer = setInterval(fetchKioskLiveTraffic, 3000);
+    const kioskDemoTimer = setInterval(fetchKioskDemographics, 10000);
+    const kioskHeartbeatTimer = setInterval(sendKioskHeartbeat, 20000);
+    const kioskAutoSyncTimer = setInterval(() => {
+        if (window.GateOfflineResilience && navigator.onLine) {
+            window.GateOfflineResilience.syncOfflineQueue();
+        }
+    }, 15000);
+    const kioskSnapshotTimer = setInterval(() => {
+        if (window.GateOfflineResilience && navigator.onLine) {
+            window.GateOfflineResilience.syncSnapshot();
+        }
+    }, 300000);
+
+    let kioskRemoteChannel = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+        try {
+            kioskRemoteChannel = new BroadcastChannel('polibatam-kiosk-remote');
+            kioskRemoteChannel.onmessage = (event) => {
+                if (event?.data?.settings) {
+                    applyDynamicKioskSettings(event.data.settings);
+                } else {
+                    fetchKioskLiveTraffic();
+                }
+            };
+        } catch (e) {}
+    }
+
+    window.addEventListener('beforeunload', () => {
+        clearInterval(kioskTrafficTimer);
+        clearInterval(kioskDemoTimer);
+        clearInterval(kioskHeartbeatTimer);
+        clearInterval(kioskAutoSyncTimer);
+        clearInterval(kioskSnapshotTimer);
+        if (kioskCarouselTimer) clearInterval(kioskCarouselTimer);
+        if (kioskRemoteChannel) {
+            try { kioskRemoteChannel.close(); } catch (e) {}
+        }
+    });
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initSignage);
