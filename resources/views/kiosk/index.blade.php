@@ -389,7 +389,7 @@
                         </div>
 
                         <!-- Total Kunjungan Display HUD (Di bawah silinder) -->
-                        <div class="flex items-center justify-center mt-3 sm:mt-3.5 flex-shrink-0 z-10">
+                        <div class="flex flex-col items-center justify-center mt-2.5 sm:mt-3 gap-1.5 flex-shrink-0 z-10">
                             <div class="bg-blue-900/90 backdrop-blur-md border border-cyan-500/40 px-4 sm:px-5 py-1.5 rounded-full shadow-xl flex items-center gap-2.5">
                                 <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse flex-shrink-0"></span>
                                 <span id="traffic-tank-count-hud" class="text-xs sm:text-sm font-bold text-white font-mono tracking-wide">
@@ -399,6 +399,12 @@
                                 <span id="traffic-tank-percent-hud" class="text-[11px] sm:text-xs font-bold text-cyan-300 font-mono">
                                     {{ $trafficData['capacity_percentage'] ?? 0 }}% Kapasitas
                                 </span>
+                            </div>
+                            <div id="kiosk-occupancy-pill" class="text-[10px] sm:text-[11px] font-semibold text-emerald-200/95 bg-emerald-950/55 border border-emerald-500/35 px-3 py-0.5 rounded-full font-mono">
+                                <span id="kiosk-occupancy-count">~{{ $occupancy['estimated_count'] ?? 0 }} di ruangan</span>
+                                <span class="text-emerald-400/60">({{ $occupancy['status_label'] ?? 'Lengang' }})</span>
+                                <span class="text-cyan-300/60 mx-1">&bull;</span>
+                                <span class="text-cyan-200/90">Puncak {{ $busyForecast['today_peak_hours'] ?? '10:00 - 14:00 WIB' }}</span>
                             </div>
                         </div>
                     </div>
@@ -1342,6 +1348,13 @@
 
         if (statBelumDaftarCount) statBelumDaftarCount.innerText = data.status_counts?.belum_daftar ?? 0;
         if (statBelumDaftarPct) statBelumDaftarPct.innerText = pctRed + '%';
+
+        if (data.occupancy) {
+            const occCountEl = document.getElementById('kiosk-occupancy-count');
+            const occLabelEl = occCountEl?.nextElementSibling;
+            if (occCountEl) occCountEl.innerText = `~${data.occupancy.estimated_count ?? 0} di ruangan`;
+            if (occLabelEl) occLabelEl.innerText = `(${data.occupancy.status_label ?? 'Lengang'})`;
+        }
     }
 
     let isKioskTrafficInFlight = false;

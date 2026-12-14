@@ -7,6 +7,7 @@ use App\Models\Menu;
 use App\Models\User;
 use App\Models\VisitorLog;
 use App\Services\NimProdiMapper;
+use App\Services\OccupancyAndHeatmapService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +16,7 @@ class KioskController extends Controller
     /**
      * Menampilkan halaman utama Kiosk / Digital Signage dengan data dinamis dari database.
      */
-    public function index()
+    public function index(OccupancyAndHeatmapService $occupancyService)
     {
         $menus = Menu::with(['steps' => fn ($q) => $q->orderBy('step_order', 'asc')])
             ->orderByNaturalNum()
@@ -134,6 +135,12 @@ class KioskController extends Controller
             ->all();
 
         $kioskSettings = $setting->toPublicPayload();
+        $occupancy = $occupancyService->estimateCurrentOccupancy(null, $maxTankCapacity);
+        $heatmap = $occupancyService->getBusyHourHeatmap(60);
+        $busyForecast = [
+            'today_day_name' => $heatmap['today_day_name'] ?? 'Hari Ini',
+            'today_peak_hours' => $heatmap['today_peak_hours'] ?? '10:00 - 14:00 WIB',
+        ];
 
         return view('kiosk.index', compact(
             'libraryData',
@@ -141,7 +148,9 @@ class KioskController extends Controller
             'demographicData',
             'topProdi',
             'topVisitors',
-            'kioskSettings'
+            'kioskSettings',
+            'occupancy',
+            'busyForecast'
         ));
     }
 

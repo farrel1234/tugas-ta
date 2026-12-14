@@ -9,6 +9,7 @@ use App\Models\VisitorLog;
 use App\Services\GateSecurityStatsService;
 use App\Services\MembershipExpiryService;
 use App\Services\NimProdiMapper;
+use App\Services\OccupancyAndHeatmapService;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -644,5 +645,117 @@ class D4EnhancementsTest extends TestCase
             ->assertRedirect('/admin/members');
 
         $this->assertFalse((bool) $alumni->fresh()->is_suspended);
+    }
+
+    /**
+     * Ide 1 & 2:
+     * - Dwell-Time Occupancy Decay & Busy-Hour Heatmap Analytics
+     * - Asisten Tanya-Jawab Analitik Bahasa Indonesia (NLQ Parser via POST /admin/analytics/ask)
+     */
+    public function test_dwell_time_occupancy_heatmap_and_nlq_assistant(): void
+    {
+        // Kamis 10 Des 2026 pukul 15:00 WIB (jam layanan normal, bukan jeda sholat/istirahat)
+        $now = Carbon::create(2026, 12, 10, 15, 0, 0, 'Asia/Jakarta');
+        Carbon::setTestNow($now);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $trplFemale = User::factory()->create([
+            'name' => 'Siti Batam Kota',
+            'nim' => '4342301501',
+            'kode_kartu' => 'NLQ_TRPL_P',
+            'gender' => 'P',
+            'kecamatan_domisili' => 'Batam Kota',
+            'expired_at' => $now->copy()->addDays(5), // H-7
+        ]);
+
+        $tiMale = User::factory()->create([
+            'name' => 'Budi Sekupang',
+            'nim' => '3312301502',
+            'kode_kartu' => 'NLQ_TI_L',
+            'gender' => 'L',
+            'kecamatan_domisili' => 'Sekupang',
+            'expired_at' => $now->copy()->addYear(),
+        ]);
+
+        // Dwell-time: 2 tap penuh (<= 90 mnt: bobot 2.0) + 2 tap setengah meluruh (135 mnt: bobot 2 * 0.5 = 1.0) + 1 tap lewat 180 mnt (bobot 0.0)
+        VisitorLog::create(['user_id' => $trplFemale->id, 'scanned_code' => 'NLQ_TRPL_P', 'prodi' => 'D4 Teknologi Rekayasa Perangkat Lunak', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $now->copy()->subMinutes(20)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $now->copy()->subMinutes(45)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $now->copy()->subMinutes(135)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $now->copy()->subMinutes(135)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $now->copy()->subMinutes(195)]);
+
+        // Log cooldown minggu ini (bobot okupansi harus 0)
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_COOLDOWN, 'created_at' => $now->copy()->subMinutes(10)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_COOLDOWN, 'created_at' => $now->copy()->subMinutes(5)]);
+
+        // Log Jumat minggu lalu jam 10:00 WIB (3 kunjungan sah -> slot teramai hari Jumat = 10:00)
+        $lastFriday = Carbon::create(2026, 12, 4, 10, 15, 0, 'Asia/Jakarta');
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $lastFriday->copy()]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $lastFriday->copy()->addMinutes(5)]);
+        VisitorLog::create(['user_id' => $tiMale->id, 'scanned_code' => 'NLQ_TI_L', 'prodi' => 'D3 Teknik Informatika', 'status' => VisitorLog::STATUS_VALID, 'created_at' => $lastFriday->copy()->addMinutes(10)]);
+
+        $occService = app(OccupancyAndHeatmapService::class);
+        $occupancy = $occService->estimateCurrentOccupancy($now, 400);
+        $this->assertSame(3, $occupancy['estimated_count']);
+        $this->assertSame(2, $occupancy['active_recent_taps']);
+        $this->assertSame(2, $occupancy['decaying_taps']);
+
+        // Endpoint Kiosk, Live Traffic, Dashboard & Analytics memuat data okupansi/heatmap
+        $this->get('/')
+            ->assertStatus(200)
+            ->assertSee('~3 di ruangan');
+
+        $this->getJson('/api/live-traffic')
+            ->assertStatus(200)
+            ->assertJson(['occupancy' => ['estimated_count' => 3]]);
+
+        $this->actingAs($admin)
+            ->get('/admin')
+            ->assertStatus(200)
+            ->assertSee('Estimasi di Dalam Ruangan');
+
+        $this->actingAs($admin)
+            ->get('/admin/analytics?month=12&year=2026')
+            ->assertStatus(200)
+            ->assertSee('Asisten Tanya-Jawab Data Kunjungan')
+            ->assertSee('Peta Jam Ramai');
+
+        // Pengujian Asisten Tanya-Jawab Bahasa Indonesia (NLQ)
+        $this->actingAs($admin)
+            ->postJson('/admin/analytics/ask', ['question' => 'Berapa pengunjung perempuan dari Batam Kota bulan ini?'])
+            ->assertStatus(200)
+            ->assertJson([
+                'ok' => true,
+                'intent' => 'visit_count',
+                'primary_value' => '1',
+            ]);
+
+        $this->actingAs($admin)
+            ->postJson('/admin/analytics/ask', ['question' => 'Siapa yang paling sering ditolak cooldown minggu ini?'])
+            ->assertStatus(200)
+            ->assertJson([
+                'ok' => true,
+                'intent' => 'cooldown_top',
+                'primary_value' => '2',
+            ]);
+
+        $this->actingAs($admin)
+            ->postJson('/admin/analytics/ask', ['question' => 'Jam paling ramai hari Jumat?'])
+            ->assertStatus(200)
+            ->assertJson([
+                'ok' => true,
+                'intent' => 'busy_hours',
+                'primary_value' => '10:00 WIB',
+            ]);
+
+        $this->actingAs($admin)
+            ->postJson('/admin/analytics/ask', ['question' => 'Berapa anggota akan expired dalam 7 hari?'])
+            ->assertStatus(200)
+            ->assertJson([
+                'ok' => true,
+                'intent' => 'expiry_soon',
+                'primary_value' => '1',
+            ]);
     }
 }

@@ -9,6 +9,7 @@ use App\Models\VisitorLog;
 use App\Services\GateSecurityStatsService;
 use App\Services\MembershipExpiryService;
 use App\Services\NimProdiMapper;
+use App\Services\OccupancyAndHeatmapService;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -209,7 +210,11 @@ class GateController extends Controller
      * Mengambil telemetry data trafik gerbang hari ini / histori secara real-time.
      * Catatan: Log penolakan cooldown dikecualikan dari hitungan kunjungan & dikembalikan terpisah.
      */
-    public function liveTraffic(Request $request, GateSecurityStatsService $securityStatsService): JsonResponse
+    public function liveTraffic(
+        Request $request,
+        GateSecurityStatsService $securityStatsService,
+        OccupancyAndHeatmapService $occupancyService
+    ): JsonResponse
     {
         $dateParam = $request->query('date');
         if ($dateParam) {
@@ -320,6 +325,9 @@ class GateController extends Controller
             ->all();
 
         $securityStats = $securityStatsService->getDailySecurityStats($selectedDate, $totalAttemptsAll, $cooldownCount);
+        $occupancy = $selectedDate->isToday()
+            ? $occupancyService->estimateCurrentOccupancy(null, $maxTankCapacity)
+            : null;
 
         return response()->json([
             'total' => $total,
@@ -344,6 +352,7 @@ class GateController extends Controller
             'top_visitors' => $topVisitors,
             'top_prodi' => $topProdi,
             'security_stats' => $securityStats,
+            'occupancy' => $occupancy,
             'settings' => $setting->toPublicPayload(),
         ]);
     }

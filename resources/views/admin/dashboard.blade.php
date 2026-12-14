@@ -622,7 +622,7 @@
                             </div>
 
                             <!-- Total Kunjungan Display (Diletakkan di bawah silinder) -->
-                            <div class="flex items-center justify-center my-2.5">
+                            <div class="flex flex-col items-center justify-center my-2.5 gap-1.5">
                                 <div class="bg-[#091731]/85 backdrop-blur-md border border-cyan-500/40 px-5 py-1.5 rounded-xl shadow-xl flex items-center gap-3">
                                     <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
                                     <span id="traffic-tank-count-hud" class="text-sm font-bold text-white font-mono tracking-wide">
@@ -632,6 +632,11 @@
                                     <span id="traffic-tank-percent-hud" class="text-xs font-bold text-cyan-300 font-mono">
                                         0% Kapasitas
                                     </span>
+                                </div>
+                                <div class="bg-emerald-950/50 border border-emerald-500/35 px-3.5 py-1 rounded-full text-[11px] font-mono text-emerald-200 flex items-center gap-2">
+                                    <span>Estimasi di Dalam Ruangan:</span>
+                                    <strong id="dash-occupancy-count" class="text-white">~{{ $occupancyToday['estimated_count'] ?? 0 }} Orang</strong>
+                                    <span id="dash-occupancy-label" class="text-emerald-300/80">({{ $occupancyToday['status_label'] ?? 'Lengang' }})</span>
                                 </div>
                             </div>
                         </div>
@@ -1640,6 +1645,14 @@
             const cdRatio = document.getElementById('dash-cooldown-ratio');
             if (cdCount) cdCount.innerText = data.security_stats.total_cooldown ?? 0;
             if (cdRatio) cdRatio.innerText = `${data.security_stats.anomaly_ratio ?? 0}% rasio anomali`;
+        }
+
+        // Update estimasi okupansi ruangan saat ini (Dwell-Time Decay)
+        if (data.occupancy && data.is_today) {
+            const occCount = document.getElementById('dash-occupancy-count');
+            const occLabel = document.getElementById('dash-occupancy-label');
+            if (occCount) occCount.innerText = `~${data.occupancy.estimated_count ?? 0} Orang`;
+            if (occLabel) occLabel.innerText = `(${data.occupancy.status_label ?? 'Lengang'})`;
         }
     }
 

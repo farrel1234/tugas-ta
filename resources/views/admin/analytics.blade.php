@@ -287,6 +287,57 @@
         </form>
     </div>
 
+    <!-- Asisten Tanya-Jawab Data Kunjungan (Natural Language Query Bahasa Indonesia) -->
+    <div id="nlq-assistant-panel" class="bg-gradient-to-br from-[#0B1E3F]/90 via-indigo-950/50 to-slate-900/70 border border-cyan-500/35 rounded-2xl p-5 backdrop-blur-md shadow-xl space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-blue-500/20 pb-3">
+            <div>
+                <h2 class="text-sm sm:text-base font-black uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+                    <span>💬</span> Asisten Tanya-Jawab Data Kunjungan (NLQ Bahasa Indonesia)
+                </h2>
+                <p class="text-xs text-blue-200/75 mt-0.5">Tanyakan data kunjungan, prodi, domisili, cooldown, atau jam ramai secara instan tanpa perlu mengklik banyak filter.</p>
+            </div>
+            <span class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 self-start sm:self-auto">
+                Parser PHP Native &bull; Bebas SQL Injection
+            </span>
+        </div>
+
+        <form id="nlq-ask-form" class="flex flex-col sm:flex-row gap-2.5">
+            <input type="text" id="nlq-question-input" required maxlength="300" placeholder="Contoh: Berapa pengunjung perempuan dari Batam Kota bulan ini?" class="flex-1 bg-slate-950/75 border border-cyan-500/35 rounded-xl px-4 py-2.5 text-xs sm:text-sm text-white placeholder-blue-300/40 focus:outline-none focus:border-cyan-400">
+            <button type="submit" id="nlq-submit-btn" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-black text-xs uppercase tracking-wider shadow-lg cursor-pointer flex-shrink-0">
+                Tanya Data
+            </button>
+        </form>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-cyan-300/80">Contoh Cepat:</span>
+            @foreach($nlqExamples ?? [] as $exampleQuestion)
+                <button type="button" data-question="{{ $exampleQuestion }}" onclick="askNlqPreset(this.dataset.question)" class="px-2.5 py-1 rounded-lg bg-blue-950/70 hover:bg-cyan-500/20 border border-blue-500/30 hover:border-cyan-400/50 text-[11px] text-cyan-100 transition cursor-pointer">
+                    {{ $exampleQuestion }}
+                </button>
+            @endforeach
+        </div>
+
+        <div id="nlq-result-card" class="hidden bg-slate-950/70 border border-cyan-500/40 rounded-2xl p-4 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 id="nlq-res-headline" class="text-sm font-black text-white"></h3>
+                    <p id="nlq-res-summary" class="text-xs text-blue-100/85 mt-1"></p>
+                    <div id="nlq-res-filters" class="flex flex-wrap gap-1.5 mt-2"></div>
+                </div>
+                <div class="bg-cyan-500/15 border border-cyan-400/40 rounded-xl px-4 py-2.5 text-center flex-shrink-0 min-w-[140px]">
+                    <div id="nlq-res-value" class="text-2xl font-black text-cyan-300 font-mono leading-tight"></div>
+                    <div id="nlq-res-unit" class="text-[10px] font-bold text-cyan-100/80 uppercase tracking-wider mt-0.5"></div>
+                </div>
+            </div>
+            <div id="nlq-res-table-wrap" class="hidden overflow-x-auto border-t border-blue-800/40 pt-3">
+                <table class="w-full text-xs text-left text-blue-100">
+                    <thead id="nlq-res-thead" class="text-[10px] uppercase text-cyan-300 bg-blue-950/60"></thead>
+                    <tbody id="nlq-res-tbody" class="divide-y divide-blue-900/40"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- KPI Ringkasan Kunjungan Valid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div class="bg-blue-950/40 border border-blue-500/20 p-4 rounded-2xl shadow-lg">
@@ -400,6 +451,115 @@
             </div>
         </div>
         
+    </div>
+
+    <!-- Estimasi Okupansi Saat Ini (Dwell-Time Decay) & Peta Jam Ramai (Busy-Hour Heatmap 60 Hari) -->
+    <div id="occupancy-heatmap-section" class="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        <!-- Dwell-Time Decay Card -->
+        <div class="xl:col-span-4 bg-emerald-950/20 border border-emerald-500/30 rounded-2xl p-5 backdrop-blur-md shadow-xl flex flex-col justify-between space-y-4">
+            <div class="border-b border-emerald-500/20 pb-3">
+                <h3 class="text-sm font-bold text-emerald-300 uppercase tracking-widest flex items-center gap-2">
+                    <span>📡</span> Estimasi Okupansi Saat Ini
+                </h3>
+                <p class="text-xs text-emerald-100/70 mt-1">
+                    Model matematis <em>Piecewise Linear Dwell-Time Decay</em> (penuh 0–90 mnt, meluruh 91–180 mnt).
+                </p>
+            </div>
+
+            <div class="bg-slate-900/65 border border-emerald-500/30 rounded-2xl p-5 text-center space-y-1">
+                <span class="text-xs uppercase tracking-wider text-emerald-200/75 font-bold block">Sedang di Dalam Ruangan</span>
+                <div class="text-4xl font-black text-white font-mono">~{{ $occupancy['estimated_count'] ?? 0 }} <span class="text-base font-bold text-emerald-300">Orang</span></div>
+                <span class="inline-block px-3 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-200 border border-emerald-400/40 mt-1">
+                    {{ $occupancy['status_label'] ?? 'Lengang' }} ({{ $occupancy['occupancy_pct'] ?? 0 }}% kapasitas)
+                </span>
+            </div>
+
+            <div class="space-y-2 text-xs">
+                <div class="flex justify-between bg-slate-900/50 px-3.5 py-2 rounded-xl border border-emerald-500/20">
+                    <span class="text-blue-200/75">Tap Baru (&le; 90 menit)</span>
+                    <span class="font-mono font-bold text-emerald-300">{{ $occupancy['active_recent_taps'] ?? 0 }} org</span>
+                </div>
+                <div class="flex justify-between bg-slate-900/50 px-3.5 py-2 rounded-xl border border-emerald-500/20">
+                    <span class="text-blue-200/75">Tap Meluruh (91–179 menit)</span>
+                    <span class="font-mono font-bold text-amber-300">{{ $occupancy['decaying_taps'] ?? 0 }} org</span>
+                </div>
+                <div class="flex justify-between bg-slate-900/50 px-3.5 py-2 rounded-xl border border-emerald-500/20">
+                    <span class="text-blue-200/75">Perkiraan Puncak Hari Ini ({{ $heatmap['today_day_name'] ?? 'Hari Ini' }})</span>
+                    <span class="font-mono font-bold text-cyan-300">{{ $heatmap['today_peak_hours'] ?? '-' }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Busy-Hour Heatmap Matrix (60 Hari Terakhir) -->
+        <div class="xl:col-span-8 bg-blue-950/35 border border-cyan-500/30 rounded-2xl p-5 backdrop-blur-md shadow-xl space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-cyan-500/20 pb-3">
+                <div>
+                    <h3 class="text-sm font-bold text-cyan-300 uppercase tracking-widest flex items-center gap-2">
+                        <span>🔥</span> Peta Jam Ramai &amp; Sepi ({{ $heatmap['days_window'] ?? 60 }} Hari Terakhir)
+                    </h3>
+                    <p class="text-xs text-blue-200/70 mt-1">
+                        Pola kepadatan kedatangan sah berdasarkan hari dan jam operasional (08.00–21.00 WIB).
+                    </p>
+                </div>
+                <div class="text-right text-[11px] font-mono text-cyan-200">
+                    @if(!empty($heatmap['peak_slot']))
+                        <span class="px-2.5 py-1 rounded-full bg-rose-500/20 border border-rose-400/40 text-rose-200">
+                            Puncak: {{ $heatmap['peak_slot']['day'] }} {{ $heatmap['peak_slot']['hour_label'] }} ({{ $heatmap['peak_slot']['total'] }})
+                        </span>
+                    @endif
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-[10px] font-mono text-center border-collapse">
+                    <thead>
+                        <tr class="text-cyan-300/90 border-b border-blue-800/60">
+                            <th class="py-2 px-2 text-left uppercase">Hari</th>
+                            @foreach($heatmap['hours'] ?? [] as $hourLabel)
+                                <th class="py-2 px-1">{{ substr($hourLabel, 0, 2) }}</th>
+                            @endforeach
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-blue-900/40">
+                        @foreach($heatmap['rows'] ?? [] as $row)
+                            <tr>
+                                <td class="py-1.5 px-2 text-left font-bold text-white whitespace-nowrap">{{ $row['day_name'] }}</td>
+                                @foreach($row['cells'] as $cell)
+                                    @php
+                                        $cellClass = match ($cell['level']) {
+                                            4 => 'bg-rose-500/80 text-white border-rose-400',
+                                            3 => 'bg-amber-500/70 text-white border-amber-400/60',
+                                            2 => 'bg-cyan-500/55 text-white border-cyan-400/50',
+                                            1 => 'bg-blue-600/40 text-cyan-100 border-blue-400/30',
+                                            default => 'bg-slate-900/60 text-slate-500 border-slate-800',
+                                        };
+                                    @endphp
+                                    <td class="p-0.5">
+                                        <div title="{{ $row['day_name'] }} {{ $cell['hour_label'] }} WIB: {{ $cell['total'] }} kunjungan (rata-rata {{ $cell['avg'] }}/hari)"
+                                             class="h-7 min-w-[24px] rounded border flex items-center justify-center font-bold {{ $cellClass }}">
+                                            {{ $cell['total'] > 0 ? $cell['total'] : '·' }}
+                                        </div>
+                                    </td>
+                                @endforeach
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-blue-200/75 pt-1">
+                <span>Total sampel valid dianalisis: <strong class="text-white">{{ $heatmap['total_samples'] ?? 0 }} kunjungan</strong></span>
+                <div class="flex items-center gap-1.5 text-[10px]">
+                    <span>Sepi</span>
+                    <span class="w-4 h-3 rounded bg-slate-900/60 border border-slate-700 inline-block"></span>
+                    <span class="w-4 h-3 rounded bg-blue-600/40 inline-block"></span>
+                    <span class="w-4 h-3 rounded bg-cyan-500/55 inline-block"></span>
+                    <span class="w-4 h-3 rounded bg-amber-500/70 inline-block"></span>
+                    <span class="w-4 h-3 rounded bg-rose-500/80 inline-block"></span>
+                    <span>Sangat Ramai</span>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Statistik Keamanan & Cooldown Terpisah -->
@@ -800,5 +960,100 @@
             }
         }
     });
+
+    function escapeNlqHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function askNlqPreset(questionText) {
+        const input = document.getElementById('nlq-question-input');
+        if (input && questionText) {
+            input.value = questionText;
+            submitNlqQuestion(questionText);
+        }
+    }
+
+    async function submitNlqQuestion(questionText) {
+        const submitBtn = document.getElementById('nlq-submit-btn');
+        const resultCard = document.getElementById('nlq-result-card');
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.innerText = 'Memproses...';
+        }
+
+        try {
+            const res = await fetch('{{ route('admin.analytics.ask') }}', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-CSRF-TOKEN': csrfToken
+                },
+                body: JSON.stringify({ question: questionText })
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                throw new Error(data.message || 'Gagal memproses pertanyaan analitik.');
+            }
+
+            if (resultCard) resultCard.classList.remove('hidden');
+
+            const headline = document.getElementById('nlq-res-headline');
+            const summary = document.getElementById('nlq-res-summary');
+            const valueEl = document.getElementById('nlq-res-value');
+            const unitEl = document.getElementById('nlq-res-unit');
+            const filtersEl = document.getElementById('nlq-res-filters');
+            const tableWrap = document.getElementById('nlq-res-table-wrap');
+            const theadEl = document.getElementById('nlq-res-thead');
+            const tbodyEl = document.getElementById('nlq-res-tbody');
+
+            if (headline) headline.innerText = data.headline || 'Hasil Kueri';
+            if (summary) summary.innerText = data.summary || '';
+            if (valueEl) valueEl.innerText = data.primary_value ?? '-';
+            if (unitEl) unitEl.innerText = data.primary_unit || '';
+
+            if (filtersEl) {
+                filtersEl.innerHTML = (data.filters_applied || [])
+                    .map(f => `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-900/60 border border-blue-500/30 text-cyan-200">${escapeNlqHtml(f)}</span>`)
+                    .join('');
+            }
+
+            if (tableWrap && theadEl && tbodyEl && Array.isArray(data.rows) && data.rows.length > 0) {
+                theadEl.innerHTML = '<tr>' + (data.columns || []).map(c => `<th class="px-3 py-2">${escapeNlqHtml(c)}</th>`).join('') + '</tr>';
+                tbodyEl.innerHTML = data.rows.map(row => '<tr>' + row.map(cell => `<td class="px-3 py-2">${escapeNlqHtml(cell)}</td>`).join('') + '</tr>').join('');
+                tableWrap.classList.remove('hidden');
+            } else if (tableWrap) {
+                tableWrap.classList.add('hidden');
+            }
+        } catch (err) {
+            if (resultCard) resultCard.classList.remove('hidden');
+            const headline = document.getElementById('nlq-res-headline');
+            const summary = document.getElementById('nlq-res-summary');
+            if (headline) headline.innerText = 'Gagal Memproses Pertanyaan';
+            if (summary) summary.innerText = err.message || 'Terjadi kesalahan saat menganalisis data.';
+        } finally {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerText = 'Tanya Data';
+            }
+        }
+    }
+
+    const nlqForm = document.getElementById('nlq-ask-form');
+    if (nlqForm) {
+        nlqForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const q = (document.getElementById('nlq-question-input')?.value || '').trim();
+            if (q) submitNlqQuestion(q);
+        });
+    }
 </script>
 @endsection

@@ -3,14 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\VisitorLog;
+use App\Services\AnalyticsNlqService;
 use App\Services\GateSecurityStatsService;
 use App\Services\NimProdiMapper;
+use App\Services\OccupancyAndHeatmapService;
 use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AnalyticsController extends Controller
 {
-    public function index(Request $request, GateSecurityStatsService $securityStatsService)
+    public function index(
+        Request $request,
+        GateSecurityStatsService $securityStatsService,
+        OccupancyAndHeatmapService $occupancyService
+    )
     {
         $selectedMonth = $request->input('month', now()->format('m'));
         $selectedYear = $request->input('year', now()->format('Y'));
@@ -130,6 +137,11 @@ class AnalyticsController extends Controller
         // Statistik Keamanan & Cooldown Terpisah
         $securityStats = $securityStatsService->getMonthlySecurityStats($selectedMonth, $selectedYear, $selectedProdi);
 
+        // Estimasi Okupansi Saat Ini (Dwell-Time Decay) & Heatmap Jam Ramai (60 Hari)
+        $occupancy = $occupancyService->estimateCurrentOccupancy();
+        $heatmap = $occupancyService->getBusyHourHeatmap(60, $selectedProdi);
+        $nlqExamples = AnalyticsNlqService::exampleQuestions();
+
         // 6. Pagination Table Data (Log Kunjungan Valid Detail)
         $paginatedLogs = (clone $validBaseQuery)
             ->orderBy('created_at', 'desc')
@@ -157,8 +169,25 @@ class AnalyticsController extends Controller
             'kpiTotal',
             'kpiAvg',
             'kpiPeakTime',
-            'kpiDominant'
+            'kpiDominant',
+            'occupancy',
+            'heatmap',
+            'nlqExamples'
         ));
+    }
+
+    /**
+     * Asisten Tanya-Jawab Analitik Bahasa Indonesia (Rule-Based Intent & Slot Parser).
+     */
+    public function ask(Request $request, AnalyticsNlqService $nlqService): JsonResponse
+    {
+        $validated = $request->validate([
+            'question' => ['required', 'string', 'min:2', 'max:300'],
+        ], [
+            'question.required' => 'Silakan ketik pertanyaan analitik terlebih dahulu.',
+        ]);
+
+        return response()->json($nlqService->answer($validated['question']));
     }
 
     public function export(Request $request)

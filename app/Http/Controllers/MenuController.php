@@ -8,6 +8,7 @@ use App\Models\Menu;
 use App\Models\Step;
 use App\Models\VisitorLog;
 use App\Services\GateSecurityStatsService;
+use App\Services\OccupancyAndHeatmapService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,7 +38,7 @@ class MenuController extends Controller
      * Menampilkan daftar menu pada Dashboard Admin (aktif dan sampah).
      * Diurutkan secara numerik alami (1, 2, ..., 10).
      */
-    public function index(GateSecurityStatsService $securityStatsService)
+    public function index(GateSecurityStatsService $securityStatsService, OccupancyAndHeatmapService $occupancyService)
     {
         $today = Carbon::today('Asia/Jakarta');
         $menus = Menu::with('steps')->orderByNaturalNum()->get();
@@ -56,6 +57,10 @@ class MenuController extends Controller
         $securityStatsToday = $securityStatsService->getDailySecurityStats($today);
         $kioskHeartbeat = KioskHeartbeat::getStatusSummary();
         $kioskSetting = KioskSetting::current();
+        $occupancyToday = $occupancyService->estimateCurrentOccupancy(
+            null,
+            max(1, (int) ($kioskSetting->max_tank_capacity ?? 400))
+        );
 
         return view('admin.dashboard', compact(
             'menus',
@@ -66,7 +71,8 @@ class MenuController extends Controller
             'totalVisitorsToday',
             'securityStatsToday',
             'kioskHeartbeat',
-            'kioskSetting'
+            'kioskSetting',
+            'occupancyToday'
         ));
     }
 
