@@ -429,24 +429,113 @@
             </div>
         </div>
 
-        <!-- Prodi Chart -->
+        <!-- Prodi Chart & Leaderboard -->
+        @php
+            $prodiCollection = collect($prodiData ?? []);
+            $prodiTotalVisits = (int) $prodiCollection->sum();
+            $prodiMaxVisits = max(1, (int) ($prodiCollection->max() ?? 1));
+            $prodiTopName = $prodiCollection->keys()->first();
+            $prodiTopCount = (int) ($prodiCollection->first() ?? 0);
+            $prodiTopShare = $prodiTotalVisits > 0 ? round(($prodiTopCount / $prodiTotalVisits) * 100, 1) : 0;
+            $prodiCanvasHeight = max(250, min(440, $prodiCollection->count() * 42 + 48));
+            $prodiPalettes = [
+                ['bar' => 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 45%, #22d3ee 100%)', 'badge' => 'bg-amber-400/20 text-amber-300 border-amber-400/40', 'text' => 'text-amber-300'],
+                ['bar' => 'linear-gradient(90deg, #06b6d4 0%, #34d399 100%)', 'badge' => 'bg-cyan-400/20 text-cyan-300 border-cyan-400/40', 'text' => 'text-cyan-300'],
+                ['bar' => 'linear-gradient(90deg, #6366f1 0%, #38bdf8 100%)', 'badge' => 'bg-indigo-400/20 text-indigo-300 border-indigo-400/40', 'text' => 'text-indigo-300'],
+                ['bar' => 'linear-gradient(90deg, #8b5cf6 0%, #ec4899 100%)', 'badge' => 'bg-violet-400/20 text-violet-300 border-violet-400/40', 'text' => 'text-violet-300'],
+                ['bar' => 'linear-gradient(90deg, #10b981 0%, #2dd4bf 100%)', 'badge' => 'bg-emerald-400/20 text-emerald-300 border-emerald-400/40', 'text' => 'text-emerald-300'],
+                ['bar' => 'linear-gradient(90deg, #3b82f6 0%, #60a5fa 100%)', 'badge' => 'bg-blue-400/20 text-blue-300 border-blue-400/40', 'text' => 'text-blue-300'],
+            ];
+        @endphp
         <div class="bg-slate-800/40 border border-slate-700/50 rounded-xl overflow-hidden shadow-lg backdrop-blur-sm lg:col-span-2">
-            <div class="px-5 py-4 border-b border-slate-700/70 bg-slate-900/30 flex items-center justify-between">
+            <div class="px-5 py-4 border-b border-slate-700/70 bg-slate-900/35 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <h3 class="text-lg font-bold text-white tracking-wide">
+                    <h3 class="text-lg font-bold text-white tracking-wide flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-amber-400 to-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.6)]"></span>
                         Statistik Kunjungan per Program Studi (Prodi)
                     </h3>
                     <p class="text-xs text-slate-400 mt-1">
-                        Distribusi kunjungan valid berdasarkan pemetaan NIM Polibatam &amp; profil anggota.
+                        Distribusi kunjungan valid &amp; peringkat keaktifan prodi berdasarkan pemetaan NIM Polibatam dan profil anggota.
                     </p>
                 </div>
-                <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                    {{ count($prodiData ?? []) }} Prodi Terdata
-                </span>
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-slate-800/80 text-slate-300 border border-slate-600/60 tabular-nums">
+                        Total {{ number_format($prodiTotalVisits) }} Tap
+                    </span>
+                    <span class="text-xs font-mono px-2.5 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 tabular-nums">
+                        {{ count($prodiData ?? []) }} Prodi Terdata
+                    </span>
+                </div>
             </div>
-            <div class="p-5">
-                <div class="relative h-64 w-full">
-                    <canvas id="prodiChart"></canvas>
+
+            <div class="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+                <!-- Grafik Batang Gradien -->
+                <div class="lg:col-span-7 bg-slate-900/45 border border-slate-700/50 rounded-xl p-4 flex flex-col justify-between">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-300">Perbandingan Volume Kunjungan</span>
+                        <span class="text-[11px] font-mono text-cyan-300/80">Skala Horizontal</span>
+                    </div>
+                    <div class="relative w-full" style="height: {{ $prodiCanvasHeight }}px;">
+                        <canvas id="prodiChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Podium & Breakdown Proporsi -->
+                <div class="lg:col-span-5 bg-slate-900/45 border border-slate-700/50 rounded-xl p-4 flex flex-col justify-between">
+                    @if($prodiCollection->isNotEmpty())
+                        <div>
+                            <!-- Spotlight #1 -->
+                            <div class="rounded-xl p-3.5 mb-3.5 bg-gradient-to-br from-amber-500/15 via-cyan-500/10 to-slate-900/90 border border-amber-400/35 shadow-[0_0_20px_rgba(245,158,11,0.12)]">
+                                <div class="flex items-center justify-between gap-2 mb-1.5">
+                                    <span class="text-[10px] font-black uppercase tracking-widest px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                                        #1 Prodi Paling Aktif
+                                    </span>
+                                    <span class="text-xs font-mono font-bold text-cyan-300 tabular-nums">{{ $prodiTopShare }}% porsi</span>
+                                </div>
+                                <div class="flex items-baseline justify-between gap-3">
+                                    <p class="text-sm font-extrabold text-white leading-snug">{{ $prodiTopName }}</p>
+                                    <div class="text-right flex-shrink-0 font-mono">
+                                        <span class="text-xl font-black text-amber-300 tabular-nums">{{ number_format($prodiTopCount) }}</span>
+                                        <span class="text-[10px] text-slate-400 block -mt-1">kunjungan</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Daftar Peringkat & Progress Bar -->
+                            <div class="space-y-2.5 max-h-64 overflow-y-auto pr-1">
+                                @foreach($prodiCollection as $pName => $pCount)
+                                    @php
+                                        $pIndex = $loop->index;
+                                        $pal = $prodiPalettes[$pIndex % count($prodiPalettes)];
+                                        $pPct = $prodiTotalVisits > 0 ? round(((int) $pCount / $prodiTotalVisits) * 100, 1) : 0;
+                                        $pBarW = max(8, round(((int) $pCount / $prodiMaxVisits) * 100));
+                                    @endphp
+                                    <div class="rounded-lg bg-slate-800/50 border border-slate-700/50 px-3 py-2">
+                                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <span class="w-5 h-5 rounded-md border flex items-center justify-center text-[10px] font-black font-mono flex-shrink-0 {{ $pal['badge'] }}">
+                                                    {{ $pIndex + 1 }}
+                                                </span>
+                                                <span class="text-xs font-semibold text-slate-100 truncate" title="{{ $pName }}">{{ $pName }}</span>
+                                            </div>
+                                            <div class="flex items-center gap-2 flex-shrink-0 font-mono text-xs tabular-nums">
+                                                <span class="text-[11px] text-slate-400">{{ $pPct }}%</span>
+                                                <span class="font-bold {{ $pal['text'] }}">{{ number_format((int) $pCount) }}</span>
+                                            </div>
+                                        </div>
+                                        <div class="w-full h-1.5 bg-slate-950/80 rounded-full overflow-hidden">
+                                            <div class="h-full rounded-full" style="width: {{ $pBarW }}%; background: {{ $pal['bar'] }};"></div>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @else
+                        <div class="flex-1 flex flex-col items-center justify-center text-center py-8 text-slate-400">
+                            <p class="text-sm font-semibold text-slate-300">Belum ada data kunjungan Prodi</p>
+                            <p class="text-xs text-slate-500 mt-1">Data akan muncul otomatis saat mahasiswa melakukan tap gerbang pada rentang filter ini.</p>
+                        </div>
+                    @endif
                 </div>
             </div>
         </div>
@@ -905,22 +994,41 @@
     const prodiCtx = document.getElementById('prodiChart');
     if (prodiCtx) {
         const prodiCtx2D = prodiCtx.getContext('2d');
-        const prodiGradient = prodiCtx2D.createLinearGradient(0, 0, 500, 0);
-        prodiGradient.addColorStop(0, 'rgba(6, 182, 212, 0.15)');
-        prodiGradient.addColorStop(1, '#06b6d4');
-
         const prodiData = @json($prodiData ?? []);
+        const prodiLabels = Object.keys(prodiData);
+        const prodiValues = Object.values(prodiData).map(v => Number(v) || 0);
+        const prodiTotalSum = prodiValues.reduce((acc, v) => acc + v, 0);
+
+        const rankColorPairs = [
+            ['rgba(245, 158, 11, 0.35)', '#fbbf24'],
+            ['rgba(6, 182, 212, 0.30)', '#22d3ee'],
+            ['rgba(99, 102, 241, 0.30)', '#38bdf8'],
+            ['rgba(139, 92, 246, 0.30)', '#ec4899'],
+            ['rgba(16, 185, 129, 0.30)', '#2dd4bf'],
+            ['rgba(59, 130, 246, 0.30)', '#60a5fa'],
+        ];
+
+        const prodiGradients = prodiLabels.map((_, idx) => {
+            const pair = rankColorPairs[idx % rankColorPairs.length];
+            const grad = prodiCtx2D.createLinearGradient(0, 0, 520, 0);
+            grad.addColorStop(0, pair[0]);
+            grad.addColorStop(1, pair[1]);
+            return grad;
+        });
+
         new Chart(prodiCtx, {
             type: 'bar',
             data: {
-                labels: Object.keys(prodiData),
+                labels: prodiLabels,
                 datasets: [{
                     label: 'Kunjungan Valid',
-                    data: Object.values(prodiData),
-                    backgroundColor: prodiGradient,
-                    borderRadius: 50,
+                    data: prodiValues,
+                    backgroundColor: prodiGradients,
+                    borderColor: prodiLabels.map((_, idx) => rankColorPairs[idx % rankColorPairs.length][1]),
+                    borderWidth: 1,
+                    borderRadius: 999,
                     borderSkipped: false,
-                    barThickness: 14
+                    barThickness: 18
                 }]
             },
             options: {
@@ -928,13 +1036,29 @@
                 maintainAspectRatio: false,
                 indexAxis: 'y',
                 scales: {
-                    x: { beginAtZero: true, grid: { display: false }, ticks: { precision: 0 } },
-                    y: { grid: { display: false } }
+                    x: {
+                        beginAtZero: true,
+                        grid: { color: 'rgba(148, 163, 184, 0.12)' },
+                        ticks: { precision: 0, color: '#94a3b8' }
+                    },
+                    y: {
+                        grid: { display: false },
+                        ticks: { color: '#e2e8f0', font: { weight: '600', size: 11 } }
+                    }
                 },
                 plugins: {
                     legend: { display: false },
-                    tooltip: tooltipConfig,
-                    glowPlugin: { color: 'rgba(6, 182, 212, 0.35)', blur: 10 }
+                    tooltip: {
+                        ...(typeof tooltipConfig === 'object' ? tooltipConfig : {}),
+                        callbacks: {
+                            label: function (context) {
+                                const val = Number(context.raw) || 0;
+                                const pct = prodiTotalSum > 0 ? ((val / prodiTotalSum) * 100).toFixed(1) : '0.0';
+                                return ` ${val.toLocaleString('id-ID')} kunjungan (${pct}%)`;
+                            }
+                        }
+                    },
+                    glowPlugin: { color: 'rgba(34, 211, 238, 0.32)', blur: 12 }
                 }
             }
         });

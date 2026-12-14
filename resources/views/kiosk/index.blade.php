@@ -603,41 +603,109 @@
 
                 <!-- Widget 3 dalam Rotasi Panel Kanan: Top Prodi & Pahlawan Literasi -->
                 <div id="widgetTopProdi" class="dynamic-kiosk-widget p-3 sm:p-4 flex flex-col justify-between h-full min-h-0 overflow-hidden">
+                    @php
+                        $topProdiList = collect($topProdi ?? [])->values();
+                        $topProdiTotal = (int) $topProdiList->sum('total');
+                        $topProdiMax = max(1, (int) ($topProdiList->max('total') ?? 1));
+                        $kioskProdiRanks = [
+                            [
+                                'card' => 'bg-gradient-to-r from-amber-500/20 via-cyan-500/15 to-slate-900/80 border-amber-400/50',
+                                'badge' => 'bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950 shadow-sm',
+                                'count' => 'text-amber-300',
+                                'bar' => 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 45%, #22d3ee 100%)',
+                                'glow' => '0 0 12px rgba(251, 191, 36, 0.35)',
+                                'label' => '1',
+                            ],
+                            [
+                                'card' => 'bg-gradient-to-r from-cyan-500/15 to-slate-900/75 border-cyan-400/40',
+                                'badge' => 'bg-gradient-to-br from-slate-100 to-cyan-300 text-slate-950 shadow-sm',
+                                'count' => 'text-cyan-300',
+                                'bar' => 'linear-gradient(90deg, #06b6d4 0%, #34d399 100%)',
+                                'glow' => '0 0 10px rgba(34, 211, 238, 0.30)',
+                                'label' => '2',
+                            ],
+                            [
+                                'card' => 'bg-gradient-to-r from-indigo-500/15 to-slate-900/75 border-indigo-400/35',
+                                'badge' => 'bg-gradient-to-br from-orange-400 to-amber-600 text-white shadow-sm',
+                                'count' => 'text-indigo-200',
+                                'bar' => 'linear-gradient(90deg, #6366f1 0%, #38bdf8 100%)',
+                                'glow' => '0 0 8px rgba(99, 102, 241, 0.28)',
+                                'label' => '3',
+                            ],
+                            [
+                                'card' => 'bg-slate-900/65 border-slate-600/40',
+                                'badge' => 'bg-slate-800 text-cyan-300 border border-cyan-500/40',
+                                'count' => 'text-sky-300',
+                                'bar' => 'linear-gradient(90deg, #8b5cf6 0%, #60a5fa 100%)',
+                                'glow' => 'none',
+                                'label' => '4',
+                            ],
+                            [
+                                'card' => 'bg-slate-900/60 border-slate-700/45',
+                                'badge' => 'bg-slate-800 text-slate-300 border border-slate-500/40',
+                                'count' => 'text-slate-200',
+                                'bar' => 'linear-gradient(90deg, #64748b 0%, #38bdf8 100%)',
+                                'glow' => 'none',
+                                'label' => '5',
+                            ],
+                        ];
+                    @endphp
                     <div class="w-full flex items-center justify-between border-b border-cyan-500/30 pb-2 flex-shrink-0">
                         <div class="flex items-center gap-2 sm:gap-2.5">
-                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-cyan-500 via-blue-500 to-indigo-500 flex items-center justify-center text-white shadow-[0_0_15px_rgba(6,182,212,0.4)] flex-shrink-0">
-                                <svg class="w-4 h-4 sm:w-5 sm:h-5 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-gradient-to-tr from-amber-400 via-cyan-400 to-blue-500 flex items-center justify-center text-slate-950 shadow-[0_0_15px_rgba(6,182,212,0.45)] flex-shrink-0">
+                                <svg class="w-4 h-4 sm:w-5 sm:h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z" />
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z" />
                                 </svg>
                             </div>
                             <div>
-                                <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider text-cyan-200 leading-tight">
+                                <h3 class="text-xs sm:text-sm font-black uppercase tracking-wider text-cyan-100 leading-tight">
                                     Top Prodi Hari Ini
                                 </h3>
-                                <span class="text-[8px] sm:text-[9px] text-cyan-300/70 font-medium block">Statistik Program Studi &amp; Pahlawan Literasi</span>
+                                <span class="text-[8px] sm:text-[9px] text-cyan-300/75 font-medium block">Peringkat Program Studi &amp; Pahlawan Literasi</span>
                             </div>
                         </div>
-                        <span class="text-[9px] sm:text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                            Prodi Aktif
+                        <span id="badge-top-prodi-total" class="text-[9px] sm:text-[11px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200 border border-cyan-400/40 tabular-nums">
+                            {{ $topProdiTotal }} Tap Prodi
                         </span>
                     </div>
 
-                    <div class="flex-1 w-full flex flex-col gap-2.5 my-2 min-h-0 overflow-hidden justify-between">
-                        <!-- Top Prodi List -->
-                        <div class="bg-blue-800/60 border border-cyan-500/30 rounded-xl p-2.5 flex-1 flex flex-col min-h-0 overflow-hidden">
-                            <h4 class="text-[9px] sm:text-[10px] font-bold text-cyan-200 uppercase tracking-widest mb-2 border-b border-cyan-500/20 pb-1 flex items-center justify-between">
-                                <span>Top Program Studi</span>
-                                <span class="text-[8px] text-cyan-300/70 font-mono">Valid Tap</span>
-                            </h4>
+                    <div class="flex-1 w-full flex flex-col gap-2 my-2 min-h-0 overflow-hidden justify-between">
+                        <!-- Top Prodi Leaderboard -->
+                        <div class="bg-blue-950/55 border border-cyan-500/30 rounded-xl p-2.5 flex-1 flex flex-col min-h-0 overflow-hidden">
+                            <div class="flex items-center justify-between border-b border-cyan-500/20 pb-1 mb-1.5 flex-shrink-0">
+                                <span class="text-[9px] sm:text-[10px] font-bold text-cyan-200 uppercase tracking-widest flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                                    Klasemen Program Studi
+                                </span>
+                                <span class="text-[8px] text-cyan-300/75 font-mono uppercase">Porsi &amp; Tap</span>
+                            </div>
                             <div id="box-top-prodi" class="flex-1 flex flex-col justify-center gap-1.5 min-h-0">
-                                @forelse($topProdi ?? [] as $idx => $p)
-                                    <div class="flex items-center justify-between bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-cyan-500/20 gap-2">
-                                        <div class="flex items-center gap-2 min-w-0 flex-1">
-                                            <span class="w-4 h-4 rounded flex items-center justify-center font-bold text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono flex-shrink-0">{{ $idx + 1 }}</span>
-                                            <span class="text-[10px] sm:text-xs font-semibold text-white truncate" title="{{ $p['prodi'] }}">{{ $p['prodi'] }}</span>
+                                @forelse($topProdiList as $idx => $p)
+                                    @php
+                                        $rankStyle = $kioskProdiRanks[$idx] ?? $kioskProdiRanks[4];
+                                        $sharePct = $topProdiTotal > 0 ? round(((int) $p['total'] / $topProdiTotal) * 100) : 0;
+                                        $barWidth = max(10, round(((int) $p['total'] / $topProdiMax) * 100));
+                                    @endphp
+                                    <div class="rounded-lg px-2.5 py-1.5 border {{ $rankStyle['card'] }} transition-all">
+                                        <div class="flex items-center justify-between gap-2 mb-1">
+                                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                                <span class="w-5 h-5 rounded-md flex items-center justify-center font-black text-[10px] font-mono flex-shrink-0 {{ $rankStyle['badge'] }}">
+                                                    {{ $idx + 1 }}
+                                                </span>
+                                                <span class="text-[10px] sm:text-xs font-bold text-white truncate" title="{{ $p['prodi'] }}">{{ $p['prodi'] }}</span>
+                                                @if($idx === 0)
+                                                    <span class="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 flex-shrink-0">TOP 1</span>
+                                                @endif
+                                            </div>
+                                            <div class="flex items-center gap-1.5 flex-shrink-0 font-mono tabular-nums">
+                                                <span class="text-[9px] font-semibold text-slate-300/80">{{ $sharePct }}%</span>
+                                                <span class="font-black text-xs {{ $rankStyle['count'] }}">{{ $p['total'] }}</span>
+                                            </div>
                                         </div>
-                                        <span class="font-black text-xs text-cyan-300 font-mono flex-shrink-0">{{ $p['total'] }} <span class="text-[8px] text-slate-400 font-normal">Kunj.</span></span>
+                                        <div class="w-full h-1.5 bg-slate-950/75 rounded-full overflow-hidden">
+                                            <div class="h-full rounded-full transition-all duration-700" style="width: {{ $barWidth }}%; background: {{ $rankStyle['bar'] }}; box-shadow: {{ $rankStyle['glow'] }};"></div>
+                                        </div>
                                     </div>
                                 @empty
                                     <div class="text-xs text-slate-400 text-center py-2">Belum ada kunjungan prodi hari ini</div>
@@ -1469,19 +1537,83 @@
 
     function updateTopProdiWidget(data) {
         const boxProdi = document.getElementById('box-top-prodi');
+        const badgeTotal = document.getElementById('badge-top-prodi-total');
         if (boxProdi && Array.isArray(data.top_prodi)) {
+            const totalSum = data.top_prodi.reduce((acc, item) => acc + (Number(item.total) || 0), 0);
+            const maxVal = Math.max(1, ...data.top_prodi.map(item => Number(item.total) || 0));
+            if (badgeTotal) {
+                badgeTotal.textContent = totalSum + ' Tap Prodi';
+            }
+
             if (data.top_prodi.length === 0) {
                 boxProdi.innerHTML = '<div class="text-xs text-slate-400 text-center py-2">Belum ada kunjungan prodi hari ini</div>';
             } else {
-                boxProdi.innerHTML = data.top_prodi.map((p, idx) => `
-                    <div class="flex items-center justify-between bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-cyan-500/20 gap-2">
-                        <div class="flex items-center gap-2 min-w-0 flex-1">
-                            <span class="w-4 h-4 rounded flex items-center justify-center font-bold text-[9px] bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono flex-shrink-0">${idx + 1}</span>
-                            <span class="text-[10px] sm:text-xs font-semibold text-white truncate" title="${escapeKioskHtml(p.prodi)}">${escapeKioskHtml(p.prodi)}</span>
+                const rankThemes = [
+                    {
+                        card: 'bg-gradient-to-r from-amber-500/20 via-cyan-500/15 to-slate-900/80 border-amber-400/50',
+                        badge: 'bg-gradient-to-br from-amber-300 to-amber-500 text-slate-950 shadow-sm',
+                        count: 'text-amber-300',
+                        bar: 'linear-gradient(90deg, #f59e0b 0%, #fbbf24 45%, #22d3ee 100%)',
+                        glow: '0 0 12px rgba(251, 191, 36, 0.35)',
+                    },
+                    {
+                        card: 'bg-gradient-to-r from-cyan-500/15 to-slate-900/75 border-cyan-400/40',
+                        badge: 'bg-gradient-to-br from-slate-100 to-cyan-300 text-slate-950 shadow-sm',
+                        count: 'text-cyan-300',
+                        bar: 'linear-gradient(90deg, #06b6d4 0%, #34d399 100%)',
+                        glow: '0 0 10px rgba(34, 211, 238, 0.30)',
+                    },
+                    {
+                        card: 'bg-gradient-to-r from-indigo-500/15 to-slate-900/75 border-indigo-400/35',
+                        badge: 'bg-gradient-to-br from-orange-400 to-amber-600 text-white shadow-sm',
+                        count: 'text-indigo-200',
+                        bar: 'linear-gradient(90deg, #6366f1 0%, #38bdf8 100%)',
+                        glow: '0 0 8px rgba(99, 102, 241, 0.28)',
+                    },
+                    {
+                        card: 'bg-slate-900/65 border-slate-600/40',
+                        badge: 'bg-slate-800 text-cyan-300 border border-cyan-500/40',
+                        count: 'text-sky-300',
+                        bar: 'linear-gradient(90deg, #8b5cf6 0%, #60a5fa 100%)',
+                        glow: 'none',
+                    },
+                    {
+                        card: 'bg-slate-900/60 border-slate-700/45',
+                        badge: 'bg-slate-800 text-slate-300 border border-slate-500/40',
+                        count: 'text-slate-200',
+                        bar: 'linear-gradient(90deg, #64748b 0%, #38bdf8 100%)',
+                        glow: 'none',
+                    },
+                ];
+
+                boxProdi.innerHTML = data.top_prodi.map((p, idx) => {
+                    const theme = rankThemes[idx] || rankThemes[4];
+                    const val = Number(p.total) || 0;
+                    const sharePct = totalSum > 0 ? Math.round((val / totalSum) * 100) : 0;
+                    const barWidth = Math.max(10, Math.round((val / maxVal) * 100));
+                    const topTag = idx === 0
+                        ? '<span class="text-[8px] font-black uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-300 border border-amber-400/40 flex-shrink-0">TOP 1</span>'
+                        : '';
+
+                    return `
+                        <div class="rounded-lg px-2.5 py-1.5 border ${theme.card} transition-all">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <div class="flex items-center gap-2 min-w-0 flex-1">
+                                    <span class="w-5 h-5 rounded-md flex items-center justify-center font-black text-[10px] font-mono flex-shrink-0 ${theme.badge}">${idx + 1}</span>
+                                    <span class="text-[10px] sm:text-xs font-bold text-white truncate" title="${escapeKioskHtml(p.prodi)}">${escapeKioskHtml(p.prodi)}</span>
+                                    ${topTag}
+                                </div>
+                                <div class="flex items-center gap-1.5 flex-shrink-0 font-mono tabular-nums">
+                                    <span class="text-[9px] font-semibold text-slate-300/80">${sharePct}%</span>
+                                    <span class="font-black text-xs ${theme.count}">${val}</span>
+                                </div>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-950/75 rounded-full overflow-hidden">
+                                <div class="h-full rounded-full transition-all duration-700" style="width: ${barWidth}%; background: ${theme.bar}; box-shadow: ${theme.glow};"></div>
+                            </div>
                         </div>
-                        <span class="font-black text-xs text-cyan-300 font-mono flex-shrink-0">${p.total} <span class="text-[8px] text-slate-400 font-normal">Kunj.</span></span>
-                    </div>
-                `).join('');
+                    `;
+                }).join('');
             }
         }
 
