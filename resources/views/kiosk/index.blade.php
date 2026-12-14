@@ -15,6 +15,7 @@
         margin: 0 !important;
         padding: 0 !important;
         overflow: hidden !important;
+        background-attachment: scroll !important;
         scrollbar-width: none !important; /* Firefox */
         -ms-overflow-style: none !important; /* IE dan Edge */
     }
@@ -30,6 +31,7 @@
     }
     .animate-marquee {
         animation: marquee 35s linear infinite;
+        will-change: transform;
     }
     .animate-marquee:hover {
         animation-play-state: paused;
@@ -232,7 +234,7 @@
                     </div>
                 </div>
 
-                <div id="live-clock" class="text-[10px] sm:text-xs font-bold text-cyan-200 bg-blue-900/70 px-3 py-2 rounded-xl sm:rounded-2xl border border-blue-500/30 shadow-inner flex-shrink-0">
+                <div id="live-clock" class="text-[10px] sm:text-xs font-bold text-cyan-200 bg-blue-900/70 px-3 py-2 rounded-xl sm:rounded-2xl border border-blue-500/30 shadow-inner flex-shrink-0 tabular-nums">
                     08:00 WIB
                 </div>
 

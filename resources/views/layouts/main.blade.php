@@ -15,13 +15,13 @@
     <!-- Google Fonts Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
 
-    <!-- Tailwind CSS CDN & Local Vite -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Compiled Tailwind CSS (Vite) -->
+    @vite(['resources/css/app.css'])
     <style>
         body {
-            font-family: 'Inter', sans-serif;
+            font-family: 'Inter', ui-sans-serif, system-ui, sans-serif;
             background-image: url('/templating/img/image_427c3a.jpg');
             background-size: cover;
             background-position: center;
@@ -43,7 +43,6 @@
         }
     </style>
 
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
     @yield('head_extra')
 </head>
 <body class="text-white font-sans antialiased @yield('body_class', 'min-h-full')">
